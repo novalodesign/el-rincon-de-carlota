@@ -501,7 +501,13 @@
       camera.updateProjectionMatrix();
     }
     resize();
-    window.addEventListener("resize", resize);
+    let lastResizeW = window.innerWidth;
+    window.addEventListener("resize", function () {
+      // ignore height-only changes (mobile browser toolbar show/hide)
+      if (window.innerWidth === lastResizeW && window.innerWidth < 900) return;
+      lastResizeW = window.innerWidth;
+      resize();
+    });
 
     function clamp01(v) { return Math.max(0, Math.min(1, v)); }
     function smoothstep(a, b, v) { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); }
