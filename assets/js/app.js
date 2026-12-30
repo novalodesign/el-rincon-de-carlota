@@ -88,9 +88,9 @@
 
     // Hero headline fades out smoothly as doors start opening
     if (heroOverlay) {
-      const hOp = 1 - seg(p, 0.02, 0.10);
+      const hOp = 1 - seg(p, 0.004, window.innerWidth < 900 ? 0.045 : 0.10);
       heroOverlay.style.opacity = hOp.toFixed(4);
-      heroOverlay.style.transform = "translate3d(0," + (-seg(p, 0.02, 0.10) * 28).toFixed(1) + "px,0)";
+      heroOverlay.style.transform = "translate3d(0," + (-(1 - hOp) * 28).toFixed(1) + "px,0)";
       heroOverlay.style.pointerEvents = hOp > 0.2 ? "auto" : "none";
     }
     if (scrollCue) {
@@ -170,8 +170,33 @@
   let mainST = null;
   if (typeof gsap !== "undefined" && typeof ScrollTrigger !== "undefined") {
     gsap.registerPlugin(ScrollTrigger);
+    ScrollTrigger.config({ ignoreMobileResize: true });
 
-    const isTouch = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    // Lock the pinned stage to the first measured height so the iOS address bar
+    // showing or hiding does not resize it mid-scroll.
+    const stageEl = document.querySelector(".walkthrough-stage");
+    function lockStageHeight() {
+      if (!stageEl) return;
+      const h = Math.round(stageEl.getBoundingClientRect().height || window.innerHeight);
+      document.documentElement.style.setProperty("--stage-h", h + "px");
+    }
+    lockStageHeight();
+    let lastW = window.innerWidth;
+    window.addEventListener("orientationchange", () => {
+      setTimeout(() => {
+        document.documentElement.style.removeProperty("--stage-h");
+        lockStageHeight();
+        ScrollTrigger.refresh();
+      }, 350);
+    });
+    window.addEventListener("resize", () => {
+      if (window.innerWidth === lastW) return; // ignore height-only changes (address bar)
+      lastW = window.innerWidth;
+      document.documentElement.style.removeProperty("--stage-h");
+      lockStageHeight();
+    });
+
+    const isTouch = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.matchMedia("(pointer: coarse)").matches;
     mainST = ScrollTrigger.create({
       trigger: "#recorrido",
       start: "top top",
@@ -311,6 +336,31 @@
     if (e.key === "ArrowLeft") stepLightbox(-1);
     if (e.key === "ArrowRight") stepLightbox(1);
   });
+
+
+  // Lightbox swipe on touch screens
+  if (lightbox) {
+    let sx = 0, sy = 0, tracking = false;
+    lightbox.addEventListener("touchstart", (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      tracking = true;
+    }, { passive: true });
+    lightbox.addEventListener("touchend", (e) => {
+      if (!tracking) return;
+      tracking = false;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - sx;
+      const dy = t.clientY - sy;
+      if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        stepLightbox(dx < 0 ? 1 : -1);
+      } else if (dy > 80 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+        closeLightbox();
+      }
+    }, { passive: true });
+  }
 
   // 6. Interactive 3-Step Booking Request Card -> WhatsApp
   const state = {

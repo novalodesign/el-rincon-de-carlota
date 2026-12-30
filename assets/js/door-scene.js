@@ -219,9 +219,10 @@
     try {
       renderer = new THREE.WebGLRenderer({ canvas: canvasEl, alpha: true, antialias: true, powerPreference: "high-performance" });
     } catch (e) { return null; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 820 || window.innerWidth < 900;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, smallScreen ? 1.5 : 2));
     renderer.setClearColor(0x000000, 0);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !smallScreen;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
 
@@ -495,7 +496,8 @@
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       portrait = w / h < 0.8;
-      camera.fov = portrait ? 74 : 40;
+      camera.fov = portrait ? 66 : 40;
+      if (!portrait) camera.clearViewOffset();
       camera.updateProjectionMatrix();
     }
     resize();
@@ -517,9 +519,9 @@
 
       // camera: establishing view -> approach -> pass through the doorway
       const walk = smoothstep(0.2, 1.0, p);
-      const startZ = portrait ? 18.6 : 11.2;
-      const startX = portrait ? 2.15 : 1.45;
-      const startY = portrait ? 0.9 : 0.95;
+      const startZ = portrait ? 16.5 : 11.2;
+      const startX = portrait ? 2.45 : 1.45;
+      const startY = portrait ? 0.5 : 0.95;
       const endZ = -0.75;
       // ease toward the door axis as we approach
       const axis = smoothstep(0.2, 0.75, p);
@@ -527,11 +529,19 @@
       camera.position.x = startX + (0 - startX) * axis;
       camera.position.y = startY + (G + 1.55 - startY) * walk;
       camTarget.set(
-        (portrait ? 2.15 : 1.35) * (1 - axis),
-        (portrait ? 0.75 : 0.7) + ((G + 1.45) - (portrait ? 0.75 : 0.7)) * walk,
+        (portrait ? 2.45 : 1.35) * (1 - axis),
+        (portrait ? 0.3 : 0.7) + ((G + 1.45) - (portrait ? 0.3 : 0.7)) * walk,
         -3
       );
       camera.lookAt(camTarget);
+      // Portrait: lift the establishing view so the balcony sits under the header
+      // and the entrance stays above the headline; ease the shift away while walking in.
+      if (portrait) {
+        const w = canvasEl.clientWidth || window.innerWidth;
+        const h = canvasEl.clientHeight || window.innerHeight;
+        const shift = 0.18 * (1 - smoothstep(0.02, 0.5, p));
+        camera.setViewOffset(w, h, 0, shift * h, w, h);
+      }
       renderer.render(scene, camera);
     }
     renderAt(0);
