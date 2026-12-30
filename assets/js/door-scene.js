@@ -215,11 +215,11 @@
   function initDoorScene() {
     const canvasEl = document.getElementById("door-canvas");
     if (!canvasEl || typeof THREE === "undefined") return null;
+    const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 820 || window.innerWidth < 900 || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: canvasEl, alpha: true, antialias: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({ canvas: canvasEl, alpha: true, antialias: !smallScreen, powerPreference: "high-performance" });
     } catch (e) { return null; }
-    const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 820 || window.innerWidth < 900;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, smallScreen ? 1.5 : 2));
     renderer.setClearColor(0x000000, 0);
     renderer.shadowMap.enabled = !smallScreen;
@@ -368,7 +368,7 @@
       tagMat.map = signTexture(["Un Trocito De", "Tu Hogar", "En El Centro De Sevilla"], 118, 1500, 460, 1.12);
       tagMat.needsUpdate = true;
       signsReady = true;
-      renderAt(currentProgress);
+      renderAt(currentProgress < 0 ? 0 : currentProgress, true);
     }
     if (document.fonts && document.fonts.load) {
       document.fonts.load("100px 'Pacifico'").then(paintSigns, paintSigns);
@@ -488,23 +488,35 @@
     bollard.position.set(-1.75, G, 1.55);
     root.add(bollard);
 
-    let currentProgress = 0;
+    let currentProgress = -1;
     let portrait = false;
+    let lockedW = 0;
+    let lockedH = 0;
+    let viewOffsetActive = false;
+
     function resize() {
-      const w = canvasEl.clientWidth || window.innerWidth;
-      const h = canvasEl.clientHeight || window.innerHeight;
+      const stageEl = canvasEl.closest ? canvasEl.closest(".walkthrough-stage") : null;
+      const w = (stageEl && stageEl.offsetWidth) || canvasEl.clientWidth || window.innerWidth;
+      const h = (stageEl && stageEl.offsetHeight) || canvasEl.clientHeight || window.innerHeight;
+      if (w <= 0 || h <= 0) return;
+      lockedW = w;
+      lockedH = h;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       portrait = w / h < 0.8;
       camera.fov = portrait ? 66 : 40;
-      if (!portrait) camera.clearViewOffset();
+      if (!portrait && viewOffsetActive) {
+        camera.clearViewOffset();
+        viewOffsetActive = false;
+      }
       camera.updateProjectionMatrix();
+      currentProgress = -1;
     }
     resize();
     let lastResizeW = window.innerWidth;
     window.addEventListener("resize", function () {
-      // ignore height-only changes (mobile browser toolbar show/hide)
-      if (window.innerWidth === lastResizeW && window.innerWidth < 900) return;
+      // Strictly ignore height-only resizes (iOS Safari toolbar show/hide)
+      if (window.innerWidth === lastResizeW) return;
       lastResizeW = window.innerWidth;
       resize();
     });
@@ -513,9 +525,10 @@
     function smoothstep(a, b, v) { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); }
 
     const camTarget = new THREE.Vector3();
-    function renderAt(progress) {
-      currentProgress = clamp01(progress);
-      const p = currentProgress;
+    function renderAt(progress, force) {
+      const p = clamp01(progress);
+      if (!force && Math.abs(p - currentProgress) < 0.00005) return;
+      currentProgress = p;
 
       // doors swing inward
       const open = smoothstep(0.16, 0.62, p);
@@ -540,17 +553,20 @@
         -3
       );
       camera.lookAt(camTarget);
-      // Portrait: lift the establishing view so the balcony sits under the header
-      // and the entrance stays above the headline; ease the shift away while walking in.
-      if (portrait) {
-        const w = canvasEl.clientWidth || window.innerWidth;
-        const h = canvasEl.clientHeight || window.innerHeight;
+      // Portrait: lift the establishing view using cached dimensions (zero layout read in rAF)
+      if (portrait && lockedW > 0 && lockedH > 0) {
         const shift = 0.18 * (1 - smoothstep(0.02, 0.5, p));
-        camera.setViewOffset(w, h, 0, shift * h, w, h);
+        if (shift > 0.0005) {
+          camera.setViewOffset(lockedW, lockedH, 0, shift * lockedH, lockedW, lockedH);
+          viewOffsetActive = true;
+        } else if (viewOffsetActive) {
+          camera.clearViewOffset();
+          viewOffsetActive = false;
+        }
       }
       renderer.render(scene, camera);
     }
-    renderAt(0);
+    renderAt(0, true);
 
     return { renderAt: renderAt, resize: resize, signsReady: function () { return signsReady; } };
   }

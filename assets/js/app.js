@@ -1,18 +1,24 @@
 /* ==========================================================================
-   EL RINCÓN DE CARLOTA — Walkthrough Scroll Engine & Interactions
+   EL RINCÓN DE CARLOTA — Autoplay Tour Engine & Interactions (iOS Safari Safe)
    ========================================================================== */
 
 (function () {
   "use strict";
 
   const PHONE_WA = "34609470591";
+  const isTouchOrMobile = () =>
+    window.innerWidth < 900 ||
+    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
 
-  // 1. Header scroll state
+  // 1. Header scroll state (only mutate DOM when crossing threshold)
   const header = document.getElementById("site-header");
+  let headerScrolled = null;
   function updateHeader() {
     if (!header) return;
-    if (window.scrollY > 40) header.classList.add("is-scrolled");
-    else header.classList.remove("is-scrolled");
+    const scrolled = window.scrollY > 40;
+    if (scrolled === headerScrolled) return;
+    headerScrolled = scrolled;
+    header.classList.toggle("is-scrolled", scrolled);
   }
   window.addEventListener("scroll", updateHeader, { passive: true });
   updateHeader();
@@ -36,9 +42,7 @@
   }
 
   // 3. Autoplay cinematic tour: 3D façade -> doors open -> warm-light blend -> rooms -> finale.
-  //    Time-driven (never scroll-driven): the page scrolls natively, so Safari's toolbar
-  //    showing/hiding can never fight the tour.
-  const doorScene = typeof window.initSevillaDoorScene === "function" ? window.initSevillaDoorScene() : null;
+  //    Time-driven (never scroll-driven): native scroll only, locked stage height, GPU-only updates.
   const stage = document.querySelector(".walkthrough-stage");
   const wrap = document.getElementById("recorrido");
   const doorLayer = document.getElementById("door-canvas-layer");
@@ -54,8 +58,22 @@
   const segs = Array.from(document.querySelectorAll(".tour-seg"));
   const segFills = segs.map((s) => s.querySelector("i"));
   const slides = Array.from(document.querySelectorAll(".stage-slide"));
+  const slideImgs = slides.map((s) => s.querySelector(".stage-slide__img"));
   const callouts = Array.from(document.querySelectorAll(".callout-item"));
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Lock stage height ONCE before initializing Three.js so canvas & stage never resize on Safari toolbar toggle.
+  function lockStageHeight() {
+    if (!stage) return;
+    if (window.innerWidth >= 900) {
+      document.documentElement.style.removeProperty("--stage-h");
+      return;
+    }
+    document.documentElement.style.setProperty("--stage-h", Math.round(window.innerHeight) + "px");
+  }
+  lockStageHeight();
+
+  const doorScene = typeof window.initSevillaDoorScene === "function" ? window.initSevillaDoorScene() : null;
 
   const CHAPTER_LABELS = [
     "PORTADA · C/ JUAN RABADÁN, 28",
@@ -86,22 +104,21 @@
   function ease(t) { t = clamp01(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
   function smooth(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
 
-  // Lock the stage height once (mobile): later toolbar changes never resize it.
-  function lockStageHeight() {
-    if (!stage) return;
-    if (window.innerWidth >= 900) { document.documentElement.style.removeProperty("--stage-h"); return; }
-    document.documentElement.style.setProperty("--stage-h", Math.round(window.innerHeight) + "px");
-  }
-  lockStageHeight();
   let lastW = window.innerWidth;
   window.addEventListener("resize", () => {
-    if (window.innerWidth === lastW) return; // ignore height-only changes (Safari toolbar)
+    // Strictly ignore height-only resizes (iOS Safari toolbar show/hide)
+    if (window.innerWidth === lastW) return;
     lastW = window.innerWidth;
     lockStageHeight();
     if (doorScene && doorScene.resize) doorScene.resize();
-    render(tour.t);
+    render(tour.t, true);
   });
-  window.addEventListener("orientationchange", () => setTimeout(() => { lastW = window.innerWidth; lockStageHeight(); if (doorScene && doorScene.resize) doorScene.resize(); render(tour.t); }, 350));
+  window.addEventListener("orientationchange", () => setTimeout(() => {
+    lastW = window.innerWidth;
+    lockStageHeight();
+    if (doorScene && doorScene.resize) doorScene.resize();
+    render(tour.t, true);
+  }, 350));
 
   const tour = {
     t: 0,
@@ -111,8 +128,21 @@
     manual: false,      // deterministic mode for video recording
     finished: false,
     lastTs: null,
-    chapter: 0
+    chapter: 0,
+    inView: true
   };
+
+  // State caches to prevent redundant per-frame style thrashing on iOS Safari
+  let prevWarmOp = -1;
+  let prevDoorFade = -1;
+  let prevHeroOp = -1;
+  let prevFinOp = -1;
+  let prevBadgeOp = -1;
+  let prevPauseHidden = null;
+  const prevSlideOp = slides.map(() => -1);
+  const prevCalloutVis = callouts.map(() => -1);
+  const prevSegFill = segs.map(() => -1);
+  let prevActiveSeg = -1;
 
   function chapterAt(t) {
     for (let i = LAST; i >= 0; i--) if (t >= chapters[i].start - 0.0001) return i;
@@ -120,9 +150,9 @@
   }
 
   function preloadAround(ch) {
-    const idx = Math.min(N_ROOMS - 1, Math.max(0, ch)); // slide index for next room
+    const idx = Math.min(N_ROOMS - 1, Math.max(0, ch));
     [idx, idx + 1].forEach((i) => {
-      const img = slides[i] && slides[i].querySelector("img");
+      const img = slideImgs[i];
       if (img && !img.__preloaded) {
         img.__preloaded = true;
         img.loading = "eager";
@@ -131,49 +161,60 @@
     });
   }
 
-  function render(t) {
+  function render(t, force) {
     t = Math.max(0, t);
     tour.t = t;
-    const mobile = window.innerWidth < 900;
+    const mobile = isTouchOrMobile();
 
-    // --- 3D façade + walk-in ---
-    const doorP = ease(seg(t, T_HOLD * 0.55, T_IN - 0.5));
-    if (doorScene) doorScene.renderAt(doorP);
+    // --- 3D façade + walk-in (stop rendering completely once doors have faded out) ---
+    const doorFade = 1 - smooth(seg(t, T_IN - 0.75, T_IN - 0.5));
+    const doorVisible = doorFade > 0.002;
+    if (doorScene && doorVisible) {
+      const doorP = ease(seg(t, T_HOLD * 0.55, T_IN - 0.5));
+      doorScene.renderAt(doorP, force);
+    }
+
+    if (doorLayer && (force || Math.abs(doorFade - prevDoorFade) > 0.0005)) {
+      prevDoorFade = doorFade;
+      doorLayer.style.opacity = doorFade.toFixed(4);
+      doorLayer.style.visibility = doorVisible ? "visible" : "hidden";
+    }
 
     // Warm-light veil: rises while the camera crosses the threshold, clears onto photo 1
     const warmIn = smooth(seg(t, T_IN - 1.25, T_IN - 0.55));
     const warmOut = 1 - smooth(seg(t, T_IN - 0.35, T_IN + 0.75));
     const warmOp = Math.min(warmIn, warmOut) * 0.92;
-    if (warm) warm.style.opacity = warmOp.toFixed(4);
-
-    if (doorLayer) {
-      // 3D fades out underneath the warm light (never a hard cut)
-      const fade = 1 - smooth(seg(t, T_IN - 0.75, T_IN - 0.5));
-      doorLayer.style.opacity = fade.toFixed(4);
-      doorLayer.style.visibility = fade <= 0.002 ? "hidden" : "visible";
+    if (warm && (force || Math.abs(warmOp - prevWarmOp) > 0.0005)) {
+      prevWarmOp = warmOp;
+      warm.style.opacity = warmOp.toFixed(4);
     }
 
     // Hero headline fades as the doors begin to open
     if (heroOverlay) {
       const hOp = 1 - smooth(seg(t, 0.7, mobile ? 2.3 : 2.8));
-      heroOverlay.style.opacity = hOp.toFixed(4);
-      heroOverlay.style.transform = "translate3d(0," + (-(1 - hOp) * 26).toFixed(1) + "px,0)";
-      heroOverlay.style.pointerEvents = hOp > 0.2 ? "auto" : "none";
+      if (force || Math.abs(hOp - prevHeroOp) > 0.0005) {
+        prevHeroOp = hOp;
+        heroOverlay.style.opacity = hOp.toFixed(4);
+        heroOverlay.style.transform = "translate3d(0," + (-(1 - hOp) * 26).toFixed(2) + "px,0)";
+        heroOverlay.style.pointerEvents = hOp > 0.2 ? "auto" : "none";
+      }
     }
 
     // Finale
     const finOp = smooth(seg(t, T_FIN, T_FIN + 1.1));
-    if (finale) {
+    if (finale && (force || Math.abs(finOp - prevFinOp) > 0.0005)) {
+      prevFinOp = finOp;
       finale.style.opacity = finOp.toFixed(4);
       finale.style.visibility = finOp <= 0.002 ? "hidden" : "visible";
       finale.classList.toggle("is-on", finOp > 0.6);
       finale.setAttribute("aria-hidden", finOp > 0.6 ? "false" : "true");
       const inner = finale.firstElementChild;
-      if (inner) inner.style.transform = "translate3d(0," + ((1 - finOp) * 22).toFixed(1) + "px,0)";
+      if (inner) inner.style.transform = "translate3d(0," + ((1 - finOp) * 22).toFixed(2) + "px,0)";
     }
 
-    // --- Room photos with slow Ken Burns ---
-    slides.forEach((slide, i) => {
+    // --- Room photos with smooth GPU-only Ken Burns (only update visible slides) ---
+    for (let i = 0; i < N_ROOMS; i++) {
+      const slide = slides[i];
       const s = T_IN + i * ROOM;
       const e = s + ROOM;
       let op;
@@ -184,54 +225,84 @@
         const fout = i === N_ROOMS - 1 ? 0 : seg(t, e - XF * 0.5, e + XF * 0.5);
         op = smooth(fin) * (1 - smooth(fout));
       }
-      slide.style.opacity = op.toFixed(4);
-      slide.style.visibility = op <= 0.002 && i !== 0 ? "hidden" : "visible";
-      const img = slide.querySelector(".stage-slide__img");
-      if (img) {
-        const lt = seg(t, i === 0 ? T_IN - 1.2 : s - XF * 0.5, e + XF * 0.5);
-        const zoomBase = i === 0 ? 1.10 : 1.05;
-        const zoomAmt = i === 3 ? 0.11 : 0.085;
-        // first photo starts pushed-in (as if arriving through the door) and settles
-        const sc = i === 0 ? zoomBase - 0.06 * smooth(lt) + 0.03 * lt : zoomBase + zoomAmt * lt;
-        const dir = i % 2 === 0 ? -1 : 1;
-        const panX = dir * (lt - 0.5) * (mobile ? 12 : 22);
-        const panY = (lt - 0.5) * (mobile ? -8 : -12);
-        img.style.transform = "translate3d(" + panX.toFixed(2) + "px," + panY.toFixed(2) + "px,0) scale(" + sc.toFixed(4) + ")";
+      const hidden = op <= 0.002 && i !== 0;
+      if (force || Math.abs(op - prevSlideOp[i]) > 0.0005) {
+        prevSlideOp[i] = op;
+        slide.style.opacity = op.toFixed(4);
+        slide.style.visibility = hidden ? "hidden" : "visible";
       }
-    });
+      // Only animate Ken Burns on currently visible slides (and skip slide 0 while 3D façade covers it)
+      const img = slideImgs[i];
+      if (img && (!hidden || force) && !(i === 0 && t < T_IN - 1.3 && !force)) {
+        const lt = seg(t, i === 0 ? T_IN - 1.2 : s - XF * 0.5, e + XF * 0.5);
+        if (mobile) {
+          // Pure centered scale on iOS Safari: eliminates sub-pixel translate snapping/jitter
+          const sc = i === 0
+            ? 1.08 - 0.05 * smooth(lt)
+            : 1.03 + 0.06 * smooth(lt);
+          img.style.transform = "translate3d(0,0,0) scale(" + sc.toFixed(5) + ")";
+        } else {
+          const zoomBase = i === 0 ? 1.10 : 1.05;
+          const zoomAmt = i === 3 ? 0.11 : 0.085;
+          const sc = i === 0 ? zoomBase - 0.06 * smooth(lt) + 0.03 * lt : zoomBase + zoomAmt * lt;
+          const dir = i % 2 === 0 ? -1 : 1;
+          const panX = dir * (lt - 0.5) * 22;
+          const panY = (lt - 0.5) * -12;
+          img.style.transform = "translate3d(" + panX.toFixed(3) + "px," + panY.toFixed(3) + "px,0) scale(" + sc.toFixed(5) + ")";
+        }
+      }
+    }
 
-    // --- Callouts ---
-    callouts.forEach((el, i) => {
+    // --- Callouts (only touch DOM when visibility changes) ---
+    for (let i = 0; i < callouts.length; i++) {
+      const el = callouts[i];
       const s = T_IN + i * ROOM;
       const e = s + ROOM;
       const enter = smooth(seg(t, s + (i === 0 ? 0.35 : 0.55), s + (i === 0 ? 1.25 : 1.45)));
       const exit = i === N_ROOMS - 1 ? (1 - smooth(seg(t, T_FIN - 0.2, T_FIN + 0.6))) : (1 - smooth(seg(t, e - 0.55, e - 0.05)));
       const vis = Math.min(enter, exit);
-      el.style.opacity = vis.toFixed(4);
-      el.style.transform = "translate3d(0," + ((1 - enter) * 16).toFixed(1) + "px,0)";
-    });
+      if (force || Math.abs(vis - prevCalloutVis[i]) > 0.0005) {
+        prevCalloutVis[i] = vis;
+        el.style.opacity = vis.toFixed(4);
+        el.style.transform = "translate3d(0," + ((1 - enter) * 16).toFixed(2) + "px,0)";
+      }
+    }
 
-    // --- Story bars ---
+    // --- Story bars (GPU transform: scaleX — zero width layout thrashing!) ---
     const ch = chapterAt(t);
-    chapters.forEach((c, i) => {
-      let f;
-      if (i === LAST) f = t >= T_FIN ? 1 : 0;
-      else f = seg(t, c.start, c.end);
-      if (segFills[i]) segFills[i].style.width = (f * 100).toFixed(2) + "%";
-      segs[i].classList.toggle("is-active", i === ch);
-    });
+    for (let i = 0; i < chapters.length; i++) {
+      const c = chapters[i];
+      const f = i === LAST ? (t >= T_FIN ? 1 : 0) : seg(t, c.start, c.end);
+      if (segFills[i] && (force || Math.abs(f - prevSegFill[i]) > 0.0005)) {
+        prevSegFill[i] = f;
+        segFills[i].style.transform = "scaleX(" + f.toFixed(4) + ")";
+      }
+    }
+    if (ch !== prevActiveSeg) {
+      if (prevActiveSeg >= 0 && segs[prevActiveSeg]) segs[prevActiveSeg].classList.remove("is-active");
+      if (segs[ch]) segs[ch].classList.add("is-active");
+      prevActiveSeg = ch;
+    }
 
     // Chapter badge (visible once inside, hidden on the finale)
     if (topBadge) {
       const bOp = Math.min(smooth(seg(t, T_IN - 0.4, T_IN + 0.5)), 1 - smooth(seg(t, T_FIN - 0.3, T_FIN + 0.5)));
-      topBadge.style.opacity = bOp.toFixed(4);
-      topBadge.style.transform = "translate3d(0," + ((1 - bOp) * -8).toFixed(1) + "px,0)";
-      if (topBadgeLabel && topBadgeLabel.textContent !== CHAPTER_LABELS[ch]) topBadgeLabel.textContent = CHAPTER_LABELS[ch];
+      if (force || Math.abs(bOp - prevBadgeOp) > 0.0005) {
+        prevBadgeOp = bOp;
+        topBadge.style.opacity = bOp.toFixed(4);
+        topBadge.style.transform = "translate3d(0," + ((1 - bOp) * -8).toFixed(2) + "px,0)";
+      }
+      if (topBadgeLabel && topBadgeLabel.textContent !== CHAPTER_LABELS[ch]) {
+        topBadgeLabel.textContent = CHAPTER_LABELS[ch];
+      }
     }
     if (pauseBtn) {
       const hide = t >= T_FIN + 0.6;
-      pauseBtn.style.opacity = hide ? "0" : "1";
-      pauseBtn.style.pointerEvents = hide ? "none" : "auto";
+      if (force || hide !== prevPauseHidden) {
+        prevPauseHidden = hide;
+        pauseBtn.style.opacity = hide ? "0" : "1";
+        pauseBtn.style.pointerEvents = hide ? "none" : "auto";
+      }
     }
 
     if (ch !== tour.chapter) {
@@ -268,38 +339,29 @@
   }
   function pause() { tour.playing = false; tour.lastTs = null; }
 
-  function stageVisible() {
-    if (!stage) return false;
-    const r = stage.getBoundingClientRect();
-    return r.bottom > window.innerHeight * 0.35 && r.top < window.innerHeight * 0.65;
-  }
-
   function goToChapter(i, opts) {
     i = Math.max(0, Math.min(LAST, i));
     const c = chapters[i];
-    // land just after the chapter's entrance so its callout is readable
     const target = i === 0 ? 0 : (i === LAST ? T_FIN + 1.2 : c.start + 1.5);
     tour.finished = i === LAST;
-    render(target);
+    render(target, true);
     if (!(opts && opts.keepPaused) && !tour.userPaused) play();
   }
   function next() { const ch = chapterAt(tour.t); if (ch < LAST) goToChapter(ch + 1); }
   function prev() {
     const ch = chapterAt(tour.t);
-    // if we are well into a chapter, go back to its start; otherwise to the previous one
     if (ch > 0 && ch < LAST && tour.t - chapters[ch].start > 2.6) goToChapter(ch);
     else goToChapter(ch - 1);
   }
 
   if (reduceMotion) {
     document.documentElement.classList.add("tour-reduced");
-    render(0);
+    render(0, true);
   } else {
-    render(0);
+    render(0, true);
     preloadAround(0);
-    // start once the first photo is decoded (or after a short timeout)
-    const first = slides[0] && slides[0].querySelector("img");
-    const begin = () => { if (!tour.userPaused && stageVisible() && !document.hidden) play(); };
+    const first = slideImgs[0];
+    const begin = () => { if (!tour.userPaused && tour.inView && !document.hidden) play(); };
     if (first && first.decode) {
       Promise.race([first.decode().catch(() => {}), new Promise((r) => setTimeout(r, 900))]).then(() => setTimeout(begin, 250));
     } else setTimeout(begin, 400);
@@ -321,7 +383,7 @@
   if (replayBtn) replayBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     tour.userPaused = false; tour.finished = false; setPausedUI(false);
-    render(0);
+    render(0, true);
     play();
   });
 
@@ -333,20 +395,19 @@
     window.scrollTo({ top: nextEl ? nextEl.offsetTop - 8 : y, behavior: reduceMotion ? "auto" : "smooth" });
   });
 
-  // Tap left / right + horizontal swipe (vertical scroll stays native)
+  // Tap left / right + horizontal swipe (vertical scroll stays 100% native)
   if (stage) {
-    let sx = 0, sy = 0, st = 0, tracking = false, swiped = false;
+    let sx = 0, sy = 0, st = 0, tracking = false;
     const interactive = (el) => !!(el && el.closest && el.closest("a, button, input, select, textarea"));
     stage.addEventListener("pointerdown", (e) => {
       if (interactive(e.target)) { tracking = false; return; }
-      tracking = true; swiped = false; sx = e.clientX; sy = e.clientY; st = Date.now();
+      tracking = true; sx = e.clientX; sy = e.clientY; st = Date.now();
     }, { passive: true });
     stage.addEventListener("pointerup", (e) => {
       if (!tracking) return;
       tracking = false;
       const dx = e.clientX - sx, dy = e.clientY - sy;
       if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-        swiped = true;
         if (dx < 0) next(); else prev();
         return;
       }
@@ -362,29 +423,51 @@
     });
   }
 
-  // Pause when the user scrolls away; resume when the stage is back (unless paused by the user)
-  let visTick = false;
-  function checkVisibility() {
-    visTick = false;
-    if (tour.manual || reduceMotion) return;
-    if (stageVisible()) {
-      if (tour.autoPaused && !tour.userPaused) { tour.autoPaused = false; play(); }
-    } else if (tour.playing) {
-      tour.autoPaused = true; pause();
-    }
+  // Pause when stage leaves viewport using IntersectionObserver (zero scroll-thread layout reads!)
+  if (stage && typeof IntersectionObserver !== "undefined") {
+    const stageIO = new IntersectionObserver((entries) => {
+      const entry = entries[0];
+      tour.inView = !!(entry && entry.isIntersecting && entry.intersectionRatio >= 0.2);
+      if (tour.manual || reduceMotion) return;
+      if (tour.inView) {
+        if (tour.autoPaused && !tour.userPaused && !document.hidden) {
+          tour.autoPaused = false;
+          play();
+        }
+      } else if (tour.playing) {
+        tour.autoPaused = true;
+        pause();
+      }
+    }, { threshold: [0, 0.2, 0.5] });
+    stageIO.observe(stage);
   }
-  window.addEventListener("scroll", () => { if (!visTick) { visTick = true; requestAnimationFrame(checkVisibility); } }, { passive: true });
   document.addEventListener("visibilitychange", () => {
     if (tour.manual) return;
     if (document.hidden) { if (tour.playing) { tour.autoPaused = true; pause(); } }
-    else checkVisibility();
+    else if (tour.inView && tour.autoPaused && !tour.userPaused) { tour.autoPaused = false; play(); }
   });
 
-  // Editorial section reveals (light, never pinned)
-  if (typeof gsap !== "undefined" && typeof ScrollTrigger !== "undefined") {
+  // Editorial section reveals:
+  // - On mobile/touch: pure IntersectionObserver + CSS class (ZERO ScrollTrigger on mobile!)
+  // - On desktop: GSAP ScrollTrigger (never pinned)
+  const revealEls = Array.from(document.querySelectorAll("[data-reveal]"));
+  if (isTouchOrMobile() || typeof gsap === "undefined" || typeof ScrollTrigger === "undefined") {
+    if (!reduceMotion && typeof IntersectionObserver !== "undefined") {
+      revealEls.forEach((el) => el.classList.add("reveal-mobile-init"));
+      const revIO = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-revealed");
+            revIO.unobserve(entry.target);
+          }
+        });
+      }, { rootMargin: "0px 0px -6% 0px", threshold: 0.01 });
+      revealEls.forEach((el) => revIO.observe(el));
+    }
+  } else {
     gsap.registerPlugin(ScrollTrigger);
     ScrollTrigger.config({ ignoreMobileResize: true });
-    gsap.utils.toArray("[data-reveal]").forEach((el) => {
+    revealEls.forEach((el) => {
       gsap.fromTo(el, { y: 26, opacity: 0 }, {
         y: 0, opacity: 1, duration: 0.52, ease: "power3.out",
         scrollTrigger: { trigger: el, start: "top 92%", once: true }
@@ -394,7 +477,7 @@
 
   // Deterministic helpers for video recording
   window.__tour = {
-    seek: function (t) { tour.manual = true; pause(); render(t); },
+    seek: function (t) { tour.manual = true; pause(); render(t, true); },
     next: next, prev: prev, goToChapter: goToChapter,
     state: function () { return { t: tour.t, chapter: chapterAt(tour.t), playing: tour.playing, finished: tour.finished }; },
     finaleAt: T_FIN + 1.2
@@ -403,10 +486,11 @@
     setScrollY: function (y) {
       window.scrollTo(0, y);
       updateHeader();
-      document.querySelectorAll("[data-reveal]").forEach(function (el) {
+      revealEls.forEach(function (el) {
         const r = el.getBoundingClientRect();
         if (r.top < window.innerHeight * 0.96) {
           if (typeof gsap !== "undefined") gsap.killTweensOf(el);
+          el.classList.add("is-revealed");
           el.style.opacity = "1";
           el.style.transform = "translate3d(0,0,0)";
         }
