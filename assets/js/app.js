@@ -1,451 +1,389 @@
-/* ==========================================================================
-   EL RINCÓN DE CARLOTA — Autoplay Tour Engine & Interactions (iOS Safari Safe)
-   ========================================================================== */
-
+/* ============================================================================
+   EL RINCÓN DE CARLOTA — Hero 3D Portada + Interactive 360° 3D Room + Page UX
+   - Opens on the 3D ochre façade (zero autoplay into photos)
+   - Clicking "Entrar" opens the glass doors, walks in through a warm veil,
+     and launches the full-screen interactive 360° 3D room (lazy-loaded)
+   - "Ver el baño" glides smoothly to the frosted-glass bathroom entrance
+   - "Salir" returns cleanly to the 3D façade
+   - Manual swipeable real-photo interior tour below (zero autoplay)
+   ============================================================================ */
 (function () {
   "use strict";
 
-  const PHONE_WA = "34609470591";
-  const isTouchOrMobile = () =>
-    window.innerWidth < 900 ||
-    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isTouchOrMobile = () => (window.matchMedia && window.matchMedia("(max-width: 820px), (hover: none)").matches);
 
-  // 1. Header scroll state (only mutate DOM when crossing threshold)
-  const header = document.getElementById("site-header");
-  let headerScrolled = null;
-  function updateHeader() {
-    if (!header) return;
-    const scrolled = window.scrollY > 40;
-    if (scrolled === headerScrolled) return;
-    headerScrolled = scrolled;
-    header.classList.toggle("is-scrolled", scrolled);
-  }
-  window.addEventListener("scroll", updateHeader, { passive: true });
-  updateHeader();
-
-  // 2. Mobile Menu Drawer
-  const menuToggle = document.getElementById("menu-toggle");
-  const mobileDrawer = document.getElementById("mobile-drawer");
-  const menuClose = document.getElementById("menu-close");
-  function setDrawer(open) {
-    if (!mobileDrawer) return;
-    mobileDrawer.classList.toggle("is-open", open);
-    mobileDrawer.setAttribute("aria-hidden", open ? "false" : "true");
-    document.body.style.overflow = open ? "hidden" : "";
-  }
-  if (menuToggle) menuToggle.addEventListener("click", () => setDrawer(true));
-  if (menuClose) menuClose.addEventListener("click", () => setDrawer(false));
-  if (mobileDrawer) {
-    mobileDrawer.querySelectorAll("a").forEach((a) => {
-      a.addEventListener("click", () => setDrawer(false));
-    });
-  }
-
-  // 3. Autoplay cinematic tour: 3D façade -> doors open -> warm-light blend -> rooms -> finale.
-  //    Time-driven (never scroll-driven): native scroll only, locked stage height, GPU-only updates.
-  const stage = document.querySelector(".walkthrough-stage");
+  const stage = document.getElementById("walkthrough-stage") || document.querySelector(".walkthrough-stage");
   const wrap = document.getElementById("recorrido");
+  const doorCanvas = document.getElementById("door-canvas");
   const doorLayer = document.getElementById("door-canvas-layer");
   const heroOverlay = document.getElementById("hero-intro-overlay");
-  const warm = document.getElementById("tour-warm");
-  const topBadge = document.getElementById("stage-top-badge");
-  const topBadgeLabel = document.getElementById("stage-badge-label");
-  const finale = document.getElementById("stage-finale");
-  const pauseBtn = document.getElementById("tour-pause");
-  const skipBtn = document.getElementById("tour-skip");
-  const replayBtn = document.getElementById("tour-replay");
-  const liveRegion = document.getElementById("tour-live");
-  const segs = Array.from(document.querySelectorAll(".tour-seg"));
-  const segFills = segs.map((s) => s.querySelector("i"));
-  const slides = Array.from(document.querySelectorAll(".stage-slide"));
-  const slideImgs = slides.map((s) => s.querySelector(".stage-slide__img"));
-  const callouts = Array.from(document.querySelectorAll(".callout-item"));
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const enterBtn = document.getElementById("hero-enter-btn");
+  const warmVeil = document.getElementById("tour-warm");
+  const live = document.getElementById("tour-live");
 
-  // Lock stage height ONCE before initializing Three.js so canvas & stage never resize on Safari toolbar toggle.
+  const roomLayer = document.getElementById("room-layer");
+  const roomCanvas = document.getElementById("room-canvas");
+  const roomHotspotsEl = document.getElementById("room-hotspots");
+  const exitBtn = document.getElementById("room-exit-btn");
+  const bathBtn = document.getElementById("room-bath-btn");
+  const bathLabel = document.getElementById("room-bath-label");
+  const roomHint = document.getElementById("room-hint");
+  const roomLoading = document.getElementById("room-loading");
+  const infoCard = document.getElementById("room-info-card");
+  const infoTitle = document.getElementById("room-info-title");
+  const infoDesc = document.getElementById("room-info-desc");
+  const infoClose = document.getElementById("room-info-close");
+
+  // Lock stage height ONCE on load so iOS Safari toolbar collapse never jitters the hero
+  let lockedW = 0;
   function lockStageHeight() {
-    if (!stage) return;
-    if (window.innerWidth >= 900) {
-      document.documentElement.style.removeProperty("--stage-h");
-      return;
-    }
-    document.documentElement.style.setProperty("--stage-h", Math.round(window.innerHeight) + "px");
+    if (!stage || !wrap) return;
+    const w = window.innerWidth;
+    if (lockedW > 0 && Math.abs(w - lockedW) < 2 && isTouchOrMobile()) return;
+    lockedW = w;
+    const h = window.innerHeight;
+    stage.style.height = h + "px";
+    wrap.style.height = h + "px";
   }
   lockStageHeight();
 
-  const doorScene = typeof window.initSevillaDoorScene === "function" ? window.initSevillaDoorScene() : null;
+  // Initialize 3D Façade (resting at progress = 0, no autoplay)
+  const doorScene = window.initSevillaDoorScene ? window.initSevillaDoorScene(doorCanvas) : null;
+  if (doorScene) doorScene.renderAt(0, true);
 
-  const CHAPTER_LABELS = [
-    "PORTADA · C/ JUAN RABADÁN, 28",
-    "ACCESO · PUERTA N.º 8",
-    "LUZ NATURAL · VENTANALES",
-    "DORMITORIO · CAMA DOBLE",
-    "BAÑO PRIVADO · DUCHA",
-    "HABITACIÓN FORJA · DOS CAMAS",
-    "CONFORT · CLIMATIZACIÓN",
-    "EL RINCÓN DE CARLOTA"
-  ];
-
-  // Timeline (seconds). Chapter 0 = façade + walk-in, 1..6 = rooms, 7 = finale.
-  const T_HOLD = 1.8;          // façade establishing moment
-  const T_WALK = 4.4;          // doors open + camera walks in
-  const T_IN = T_HOLD + T_WALK; // 6.2 — inside, first photo fully revealed
-  const ROOM = 4.8;            // each room stop
-  const N_ROOMS = slides.length; // 6
-  const T_FIN = T_IN + N_ROOMS * ROOM; // 35.0 — finale begins
-  const XF = 0.9;              // crossfade duration between rooms
-  const chapters = [{ start: 0, end: T_IN }];
-  for (let i = 0; i < N_ROOMS; i++) chapters.push({ start: T_IN + i * ROOM, end: T_IN + (i + 1) * ROOM });
-  chapters.push({ start: T_FIN, end: T_FIN + 4 });
-  const LAST = chapters.length - 1;
-
-  function clamp01(v) { return Math.max(0, Math.min(1, v)); }
-  function seg(p, a, b) { return clamp01((p - a) / (b - a)); }
-  function ease(t) { t = clamp01(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
-  function smooth(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
-
-  let lastW = window.innerWidth;
+  let resizeTimer = 0;
   window.addEventListener("resize", () => {
-    // Strictly ignore height-only resizes (iOS Safari toolbar show/hide)
-    if (window.innerWidth === lastW) return;
-    lastW = window.innerWidth;
-    lockStageHeight();
-    if (doorScene && doorScene.resize) doorScene.resize();
-    render(tour.t, true);
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const prevW = lockedW;
+      lockStageHeight();
+      if (lockedW !== prevW || !isTouchOrMobile()) {
+        if (doorScene) doorScene.resize();
+        if (roomScene) roomScene.resize();
+      }
+    }, 180);
   });
-  window.addEventListener("orientationchange", () => setTimeout(() => {
-    lastW = window.innerWidth;
-    lockStageHeight();
-    if (doorScene && doorScene.resize) doorScene.resize();
-    render(tour.t, true);
-  }, 350));
 
-  const tour = {
-    t: 0,
-    playing: false,
-    userPaused: false,
-    autoPaused: false,
-    manual: false,      // deterministic mode for video recording
-    finished: false,
-    lastTs: null,
-    chapter: 0,
-    inView: true
-  };
+  // =========================================================================
+  // LAZY-LOAD 3D ROOM SCRIPT (Preload in idle, or immediately on "Entrar")
+  // =========================================================================
+  let roomScriptPromise = null;
+  let roomScene = null;
+  const pinMap = new Map();
 
-  // State caches to prevent redundant per-frame style thrashing on iOS Safari
-  let prevWarmOp = -1;
-  let prevDoorFade = -1;
-  let prevHeroOp = -1;
-  let prevFinOp = -1;
-  let prevBadgeOp = -1;
-  let prevPauseHidden = null;
-  const prevSlideOp = slides.map(() => -1);
-  const prevCalloutVis = callouts.map(() => -1);
-  const prevSegFill = segs.map(() => -1);
-  let prevActiveSeg = -1;
-
-  function chapterAt(t) {
-    for (let i = LAST; i >= 0; i--) if (t >= chapters[i].start - 0.0001) return i;
-    return 0;
-  }
-
-  function preloadAround(ch) {
-    const idx = Math.min(N_ROOMS - 1, Math.max(0, ch));
-    [idx, idx + 1].forEach((i) => {
-      const img = slideImgs[i];
-      if (img && !img.__preloaded) {
-        img.__preloaded = true;
-        img.loading = "eager";
-        if (img.decode) img.decode().catch(() => {});
-      }
+  function ensureRoomScript() {
+    if (window.initCarlotaRoomScene) return Promise.resolve();
+    if (roomScriptPromise) return roomScriptPromise;
+    roomScriptPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "./assets/js/room-scene.js?v=20261230d";
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = (e) => reject(e);
+      document.body.appendChild(s);
     });
+    return roomScriptPromise;
   }
 
-  function render(t, force) {
-    t = Math.max(0, t);
-    tour.t = t;
-    const mobile = isTouchOrMobile();
+  function showInfoCard(title, desc) {
+    if (!infoCard) return;
+    if (infoTitle) infoTitle.textContent = title;
+    if (infoDesc) infoDesc.textContent = desc;
+    infoCard.classList.add("is-open");
+    infoCard.setAttribute("aria-hidden", "false");
+  }
+  function hideInfoCard() {
+    if (!infoCard) return;
+    infoCard.classList.remove("is-open");
+    infoCard.setAttribute("aria-hidden", "true");
+    pinMap.forEach((btn) => btn.classList.remove("is-active"));
+  }
+  if (infoClose) infoClose.addEventListener("click", hideInfoCard);
 
-    // --- 3D façade + walk-in (stop rendering completely once doors have faded out) ---
-    const doorFade = 1 - smooth(seg(t, T_IN - 0.75, T_IN - 0.5));
-    const doorVisible = doorFade > 0.002;
-    if (doorScene && doorVisible) {
-      const doorP = ease(seg(t, T_HOLD * 0.55, T_IN - 0.5));
-      doorScene.renderAt(doorP, force);
-    }
-
-    if (doorLayer && (force || Math.abs(doorFade - prevDoorFade) > 0.0005)) {
-      prevDoorFade = doorFade;
-      doorLayer.style.opacity = doorFade.toFixed(4);
-      doorLayer.style.visibility = doorVisible ? "visible" : "hidden";
-    }
-
-    // Warm-light veil: rises while the camera crosses the threshold, clears onto photo 1
-    const warmIn = smooth(seg(t, T_IN - 1.25, T_IN - 0.55));
-    const warmOut = 1 - smooth(seg(t, T_IN - 0.35, T_IN + 0.75));
-    const warmOp = Math.min(warmIn, warmOut) * 0.92;
-    if (warm && (force || Math.abs(warmOp - prevWarmOp) > 0.0005)) {
-      prevWarmOp = warmOp;
-      warm.style.opacity = warmOp.toFixed(4);
-    }
-
-    // Hero headline fades as the doors begin to open
-    if (heroOverlay) {
-      const hOp = 1 - smooth(seg(t, 0.7, mobile ? 2.3 : 2.8));
-      if (force || Math.abs(hOp - prevHeroOp) > 0.0005) {
-        prevHeroOp = hOp;
-        heroOverlay.style.opacity = hOp.toFixed(4);
-        heroOverlay.style.transform = "translate3d(0," + (-(1 - hOp) * 26).toFixed(2) + "px,0)";
-        heroOverlay.style.pointerEvents = hOp > 0.2 ? "auto" : "none";
+  function updateHotspotsDOM(list) {
+    if (!roomHotspotsEl) return;
+    for (let i = 0; i < list.length; i++) {
+      const h = list[i];
+      let btn = pinMap.get(h.id);
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "room-pin";
+        btn.dataset.hotspot = h.id;
+        btn.innerHTML = '<span class="room-pin__dot"></span><span>' + h.label + '</span>';
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!roomScene) return;
+          pinMap.forEach((b) => b.classList.remove("is-active"));
+          btn.classList.add("is-active");
+          const hs = roomScene.lookAtHotspot(h.id);
+          if (hs) showInfoCard(hs.label, hs.desc);
+          if (roomHint) roomHint.classList.add("is-hidden");
+        });
+        roomHotspotsEl.appendChild(btn);
+        pinMap.set(h.id, btn);
       }
-    }
-
-    // Finale
-    const finOp = smooth(seg(t, T_FIN, T_FIN + 1.1));
-    if (finale && (force || Math.abs(finOp - prevFinOp) > 0.0005)) {
-      prevFinOp = finOp;
-      finale.style.opacity = finOp.toFixed(4);
-      finale.style.visibility = finOp <= 0.002 ? "hidden" : "visible";
-      finale.classList.toggle("is-on", finOp > 0.6);
-      finale.setAttribute("aria-hidden", finOp > 0.6 ? "false" : "true");
-      const inner = finale.firstElementChild;
-      if (inner) inner.style.transform = "translate3d(0," + ((1 - finOp) * 22).toFixed(2) + "px,0)";
-    }
-
-    // --- Room photos with smooth GPU-only Ken Burns (only update visible slides) ---
-    for (let i = 0; i < N_ROOMS; i++) {
-      const slide = slides[i];
-      const s = T_IN + i * ROOM;
-      const e = s + ROOM;
-      let op;
-      if (i === 0) {
-        op = 1 - smooth(seg(t, e - XF * 0.5, e + XF * 0.5));
+      if (h.visible) {
+        btn.style.visibility = "visible";
+        btn.style.opacity = "1";
+        btn.style.pointerEvents = "auto";
+        btn.style.transform = "translate3d(" + (h.x - 16).toFixed(1) + "px," + (h.y - 16).toFixed(1) + "px,0)";
       } else {
-        const fin = seg(t, s - XF * 0.5, s + XF * 0.5);
-        const fout = i === N_ROOMS - 1 ? 0 : seg(t, e - XF * 0.5, e + XF * 0.5);
-        op = smooth(fin) * (1 - smooth(fout));
+        btn.style.opacity = "0";
+        btn.style.visibility = "hidden";
+        btn.style.pointerEvents = "none";
       }
-      const hidden = op <= 0.002 && i !== 0;
-      if (force || Math.abs(op - prevSlideOp[i]) > 0.0005) {
-        prevSlideOp[i] = op;
-        slide.style.opacity = op.toFixed(4);
-        slide.style.visibility = hidden ? "hidden" : "visible";
-      }
-      // Only animate Ken Burns on currently visible slides (and skip slide 0 while 3D façade covers it)
-      const img = slideImgs[i];
-      if (img && (!hidden || force) && !(i === 0 && t < T_IN - 1.3 && !force)) {
-        const lt = seg(t, i === 0 ? T_IN - 1.2 : s - XF * 0.5, e + XF * 0.5);
-        if (mobile) {
-          // Pure centered scale on iOS Safari: eliminates sub-pixel translate snapping/jitter
-          const sc = i === 0
-            ? 1.08 - 0.05 * smooth(lt)
-            : 1.03 + 0.06 * smooth(lt);
-          img.style.transform = "translate3d(0,0,0) scale(" + sc.toFixed(5) + ")";
-        } else {
-          const zoomBase = i === 0 ? 1.10 : 1.05;
-          const zoomAmt = i === 3 ? 0.11 : 0.085;
-          const sc = i === 0 ? zoomBase - 0.06 * smooth(lt) + 0.03 * lt : zoomBase + zoomAmt * lt;
-          const dir = i % 2 === 0 ? -1 : 1;
-          const panX = dir * (lt - 0.5) * 22;
-          const panY = (lt - 0.5) * -12;
-          img.style.transform = "translate3d(" + panX.toFixed(3) + "px," + panY.toFixed(3) + "px,0) scale(" + sc.toFixed(5) + ")";
+    }
+  }
+
+  function ensureRoomScene() {
+    return ensureRoomScript().then(() => {
+      if (roomScene) return roomScene;
+      if (!window.initCarlotaRoomScene || !roomCanvas) return null;
+      roomScene = window.initCarlotaRoomScene(roomCanvas, {
+        onHotspots: updateHotspotsDOM,
+        onFirstDrag: () => {
+          if (roomHint) roomHint.classList.add("is-hidden");
+          hideInfoCard();
+        },
+        onViewChange: (view) => {
+          const isBath = view === "bathroom";
+          if (bathBtn) bathBtn.setAttribute("aria-pressed", isBath ? "true" : "false");
+          if (bathLabel) bathLabel.textContent = isBath ? "Centro de la habitación" : "Ver el baño";
+        },
+        onReady: () => {
+          if (roomLoading) roomLoading.classList.remove("is-visible");
         }
-      }
-    }
-
-    // --- Callouts (only touch DOM when visibility changes) ---
-    for (let i = 0; i < callouts.length; i++) {
-      const el = callouts[i];
-      const s = T_IN + i * ROOM;
-      const e = s + ROOM;
-      const enter = smooth(seg(t, s + (i === 0 ? 0.35 : 0.55), s + (i === 0 ? 1.25 : 1.45)));
-      const exit = i === N_ROOMS - 1 ? (1 - smooth(seg(t, T_FIN - 0.2, T_FIN + 0.6))) : (1 - smooth(seg(t, e - 0.55, e - 0.05)));
-      const vis = Math.min(enter, exit);
-      if (force || Math.abs(vis - prevCalloutVis[i]) > 0.0005) {
-        prevCalloutVis[i] = vis;
-        el.style.opacity = vis.toFixed(4);
-        el.style.transform = "translate3d(0," + ((1 - enter) * 16).toFixed(2) + "px,0)";
-      }
-    }
-
-    // --- Story bars (GPU transform: scaleX — zero width layout thrashing!) ---
-    const ch = chapterAt(t);
-    for (let i = 0; i < chapters.length; i++) {
-      const c = chapters[i];
-      const f = i === LAST ? (t >= T_FIN ? 1 : 0) : seg(t, c.start, c.end);
-      if (segFills[i] && (force || Math.abs(f - prevSegFill[i]) > 0.0005)) {
-        prevSegFill[i] = f;
-        segFills[i].style.transform = "scaleX(" + f.toFixed(4) + ")";
-      }
-    }
-    if (ch !== prevActiveSeg) {
-      if (prevActiveSeg >= 0 && segs[prevActiveSeg]) segs[prevActiveSeg].classList.remove("is-active");
-      if (segs[ch]) segs[ch].classList.add("is-active");
-      prevActiveSeg = ch;
-    }
-
-    // Chapter badge (visible once inside, hidden on the finale)
-    if (topBadge) {
-      const bOp = Math.min(smooth(seg(t, T_IN - 0.4, T_IN + 0.5)), 1 - smooth(seg(t, T_FIN - 0.3, T_FIN + 0.5)));
-      if (force || Math.abs(bOp - prevBadgeOp) > 0.0005) {
-        prevBadgeOp = bOp;
-        topBadge.style.opacity = bOp.toFixed(4);
-        topBadge.style.transform = "translate3d(0," + ((1 - bOp) * -8).toFixed(2) + "px,0)";
-      }
-      if (topBadgeLabel && topBadgeLabel.textContent !== CHAPTER_LABELS[ch]) {
-        topBadgeLabel.textContent = CHAPTER_LABELS[ch];
-      }
-    }
-    if (pauseBtn) {
-      const hide = t >= T_FIN + 0.6;
-      if (force || hide !== prevPauseHidden) {
-        prevPauseHidden = hide;
-        pauseBtn.style.opacity = hide ? "0" : "1";
-        pauseBtn.style.pointerEvents = hide ? "none" : "auto";
-      }
-    }
-
-    if (ch !== tour.chapter) {
-      tour.chapter = ch;
-      preloadAround(ch + 1);
-      if (liveRegion) liveRegion.textContent = CHAPTER_LABELS[ch];
-    }
-    if (t >= T_FIN + 1.2) tour.finished = true;
-  }
-
-  function setPausedUI(paused) {
-    if (!pauseBtn) return;
-    pauseBtn.classList.toggle("is-paused", paused);
-    pauseBtn.setAttribute("aria-pressed", paused ? "true" : "false");
-    pauseBtn.setAttribute("aria-label", paused ? "Reanudar el recorrido" : "Pausar el recorrido");
-  }
-
-  function tick(ts) {
-    if (!tour.playing || tour.manual) return;
-    if (tour.lastTs == null) tour.lastTs = ts;
-    const dt = Math.min(0.5, (ts - tour.lastTs) / 1000);
-    tour.lastTs = ts;
-    render(tour.t + dt);
-    if (tour.t >= T_FIN + 1.4) { tour.playing = false; return; }
-    requestAnimationFrame(tick);
-  }
-  function play() {
-    if (tour.manual || reduceMotion) return;
-    if (tour.t >= T_FIN + 1.4) return;
-    if (tour.playing) return;
-    tour.playing = true;
-    tour.lastTs = null;
-    requestAnimationFrame(tick);
-  }
-  function pause() { tour.playing = false; tour.lastTs = null; }
-
-  function goToChapter(i, opts) {
-    i = Math.max(0, Math.min(LAST, i));
-    const c = chapters[i];
-    const target = i === 0 ? 0 : (i === LAST ? T_FIN + 1.2 : c.start + 1.5);
-    tour.finished = i === LAST;
-    render(target, true);
-    if (!(opts && opts.keepPaused) && !tour.userPaused) play();
-  }
-  function next() { const ch = chapterAt(tour.t); if (ch < LAST) goToChapter(ch + 1); }
-  function prev() {
-    const ch = chapterAt(tour.t);
-    if (ch > 0 && ch < LAST && tour.t - chapters[ch].start > 2.6) goToChapter(ch);
-    else goToChapter(ch - 1);
-  }
-
-  if (reduceMotion) {
-    document.documentElement.classList.add("tour-reduced");
-    render(0, true);
-  } else {
-    render(0, true);
-    preloadAround(0);
-    const first = slideImgs[0];
-    const begin = () => { if (!tour.userPaused && tour.inView && !document.hidden) play(); };
-    if (first && first.decode) {
-      Promise.race([first.decode().catch(() => {}), new Promise((r) => setTimeout(r, 900))]).then(() => setTimeout(begin, 250));
-    } else setTimeout(begin, 400);
-  }
-
-  // Pause / play
-  if (pauseBtn) {
-    pauseBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (tour.playing) { tour.userPaused = true; pause(); setPausedUI(true); }
-      else { tour.userPaused = false; tour.autoPaused = false; setPausedUI(false); if (tour.t >= T_FIN + 1.4) return; play(); }
+      });
+      return roomScene;
     });
   }
 
-  // Story segments jump to a chapter
-  segs.forEach((b, i) => b.addEventListener("click", (e) => { e.stopPropagation(); goToChapter(i); }));
+  // Preload room script & textures quietly during idle time
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(() => { ensureRoomScene().catch(() => {}); }, { timeout: 2200 });
+  } else {
+    setTimeout(() => { ensureRoomScene().catch(() => {}); }, 1600);
+  }
 
-  // Replay
-  if (replayBtn) replayBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    tour.userPaused = false; tour.finished = false; setPausedUI(false);
-    render(0, true);
-    play();
-  });
+  // =========================================================================
+  // HERO STATE MACHINE: facade <-> entering <-> room <-> exiting
+  // =========================================================================
+  let heroMode = "facade";
+  let transRaf = 0;
 
-  // Skip: continue to the rest of the page
-  if (skipBtn) skipBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const nextEl = wrap && wrap.nextElementSibling ? wrap.nextElementSibling : null;
-    const y = wrap ? wrap.offsetTop + wrap.offsetHeight : window.innerHeight;
-    window.scrollTo({ top: nextEl ? nextEl.offsetTop - 8 : y, behavior: reduceMotion ? "auto" : "smooth" });
-  });
+  function smooth(t) {
+    t = Math.max(0, Math.min(1, t));
+    return t * t * (3 - 2 * t);
+  }
 
-  // Tap left / right + horizontal swipe (vertical scroll stays 100% native)
-  if (stage) {
-    let sx = 0, sy = 0, st = 0, tracking = false;
-    const interactive = (el) => !!(el && el.closest && el.closest("a, button, input, select, textarea"));
-    stage.addEventListener("pointerdown", (e) => {
-      if (interactive(e.target)) { tracking = false; return; }
-      tracking = true; sx = e.clientX; sy = e.clientY; st = Date.now();
-    }, { passive: true });
-    stage.addEventListener("pointerup", (e) => {
-      if (!tracking) return;
-      tracking = false;
-      const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-        if (dx < 0) next(); else prev();
+  function enterRoom(instant) {
+    if (heroMode === "entering" || heroMode === "room") return;
+    heroMode = "entering";
+    if (live) live.textContent = "Entrando en la habitación en 3D";
+
+    const prep = ensureRoomScene();
+    if (!roomScene && roomLoading) roomLoading.classList.add("is-visible");
+
+    prep.then((rs) => {
+      if (roomLoading) roomLoading.classList.remove("is-visible");
+      if (!rs) { heroMode = "facade"; return; }
+
+      if (instant || reduceMotion) {
+        if (doorScene) doorScene.renderAt(1, true);
+        if (doorLayer) { doorLayer.style.opacity = "0"; doorLayer.style.visibility = "hidden"; }
+        if (heroOverlay) { heroOverlay.style.opacity = "0"; heroOverlay.style.pointerEvents = "none"; }
+        if (warmVeil) warmVeil.style.opacity = "0";
+        if (roomLayer) { roomLayer.classList.add("is-visible"); roomLayer.setAttribute("aria-hidden", "false"); }
+        rs.setView("center", true);
+        rs.setActive(true);
+        heroMode = "room";
         return;
       }
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - st < 450) {
-        const r = stage.getBoundingClientRect();
-        if (e.clientX - r.left < r.width * 0.3) prev(); else next();
+
+      const dur = 1550;
+      const t0 = performance.now();
+      let roomActivated = false;
+
+      function step(now) {
+        const u = Math.min(1, (now - t0) / dur);
+
+        // Hero headline fades swiftly in the first 28%
+        const hOp = 1 - smooth(u / 0.28);
+        if (heroOverlay) {
+          heroOverlay.style.opacity = hOp.toFixed(4);
+          heroOverlay.style.transform = "translate3d(0," + (-(1 - hOp) * 20).toFixed(1) + "px,0)";
+          heroOverlay.style.pointerEvents = hOp > 0.15 ? "auto" : "none";
+        }
+
+        // 3D glass doors open and camera walks through doorway (0 .. 0.78)
+        const doorP = smooth(Math.min(1, u / 0.78));
+        if (doorScene && u < 0.85) doorScene.renderAt(doorP, false);
+
+        // Warm golden veil peaks smoothly as camera crosses threshold (0.58 .. 0.98)
+        const veilIn = smooth((u - 0.50) / 0.24);
+        const veilOut = 1 - smooth((u - 0.76) / 0.24);
+        const veilOp = Math.min(veilIn, veilOut) * 0.92;
+        if (warmVeil) warmVeil.style.opacity = veilOp.toFixed(4);
+
+        // Crossfade from 3D façade to 3D room behind the warm veil
+        if (u >= 0.68 && !roomActivated) {
+          roomActivated = true;
+          rs.setView("center", true);
+          rs.setActive(true);
+          if (roomLayer) { roomLayer.classList.add("is-visible"); roomLayer.setAttribute("aria-hidden", "false"); }
+        }
+        const doorFade = 1 - smooth((u - 0.68) / 0.16);
+        if (doorLayer) {
+          doorLayer.style.opacity = doorFade.toFixed(4);
+          doorLayer.style.visibility = doorFade > 0.005 ? "visible" : "hidden";
+        }
+
+        if (u < 1) {
+          transRaf = requestAnimationFrame(step);
+        } else {
+          if (warmVeil) warmVeil.style.opacity = "0";
+          if (doorLayer) { doorLayer.style.opacity = "0"; doorLayer.style.visibility = "hidden"; }
+          heroMode = "room";
+          if (live) live.textContent = "Dentro de la habitación en 3D. Desliza para mirar alrededor.";
+        }
       }
-    }, { passive: true });
-    stage.addEventListener("pointercancel", () => { tracking = false; }, { passive: true });
-    stage.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowRight") next();
-      if (e.key === "ArrowLeft") prev();
+      transRaf = requestAnimationFrame(step);
     });
   }
 
-  // Pause when stage leaves viewport using IntersectionObserver (zero scroll-thread layout reads!)
-  if (stage && typeof IntersectionObserver !== "undefined") {
-    const stageIO = new IntersectionObserver((entries) => {
-      const entry = entries[0];
-      tour.inView = !!(entry && entry.isIntersecting && entry.intersectionRatio >= 0.2);
-      if (tour.manual || reduceMotion) return;
-      if (tour.inView) {
-        if (tour.autoPaused && !tour.userPaused && !document.hidden) {
-          tour.autoPaused = false;
-          play();
-        }
-      } else if (tour.playing) {
-        tour.autoPaused = true;
-        pause();
+  function exitRoom(instant) {
+    if (heroMode === "exiting" || heroMode === "facade") return;
+    if (transRaf) { cancelAnimationFrame(transRaf); transRaf = 0; }
+    heroMode = "exiting";
+    hideInfoCard();
+
+    if (instant || reduceMotion) {
+      if (roomScene) roomScene.setActive(false);
+      if (roomLayer) { roomLayer.classList.remove("is-visible"); roomLayer.setAttribute("aria-hidden", "true"); }
+      if (doorLayer) { doorLayer.style.opacity = "1"; doorLayer.style.visibility = "visible"; }
+      if (doorScene) doorScene.renderAt(0, true);
+      if (heroOverlay) { heroOverlay.style.opacity = "1"; heroOverlay.style.transform = "translate3d(0,0,0)"; heroOverlay.style.pointerEvents = "auto"; }
+      if (warmVeil) warmVeil.style.opacity = "0";
+      heroMode = "facade";
+      return;
+    }
+
+    const dur = 900;
+    const t0 = performance.now();
+    if (doorLayer) { doorLayer.style.visibility = "visible"; doorLayer.style.opacity = "0"; }
+
+    function step(now) {
+      const u = Math.min(1, (now - t0) / dur);
+      const veilIn = smooth(u / 0.35);
+      const veilOut = 1 - smooth((u - 0.55) / 0.45);
+      if (warmVeil) warmVeil.style.opacity = (Math.min(veilIn, veilOut) * 0.88).toFixed(4);
+
+      if (u >= 0.32 && roomLayer && roomLayer.classList.contains("is-visible")) {
+        if (roomScene) roomScene.setActive(false);
+        roomLayer.classList.remove("is-visible");
+        roomLayer.setAttribute("aria-hidden", "true");
       }
-    }, { threshold: [0, 0.2, 0.5] });
-    stageIO.observe(stage);
+
+      const dOp = smooth((u - 0.25) / 0.35);
+      if (doorLayer) doorLayer.style.opacity = dOp.toFixed(4);
+      if (doorScene) doorScene.renderAt(1 - smooth((u - 0.25) / 0.75), false);
+
+      const hOp = smooth((u - 0.55) / 0.45);
+      if (heroOverlay) {
+        heroOverlay.style.opacity = hOp.toFixed(4);
+        heroOverlay.style.transform = "translate3d(0," + (-(1 - hOp) * 16).toFixed(1) + "px,0)";
+        heroOverlay.style.pointerEvents = hOp > 0.2 ? "auto" : "none";
+      }
+
+      if (u < 1) {
+        transRaf = requestAnimationFrame(step);
+      } else {
+        if (warmVeil) warmVeil.style.opacity = "0";
+        if (doorScene) doorScene.renderAt(0, true);
+        heroMode = "facade";
+        if (live) live.textContent = "De vuelta a la fachada de El Rincón de Carlota.";
+      }
+    }
+    transRaf = requestAnimationFrame(step);
   }
-  document.addEventListener("visibilitychange", () => {
-    if (tour.manual) return;
-    if (document.hidden) { if (tour.playing) { tour.autoPaused = true; pause(); } }
-    else if (tour.inView && tour.autoPaused && !tour.userPaused) { tour.autoPaused = false; play(); }
+
+  if (enterBtn) enterBtn.addEventListener("click", () => enterRoom(false));
+  if (exitBtn) exitBtn.addEventListener("click", () => exitRoom(false));
+  if (bathBtn) {
+    bathBtn.addEventListener("click", () => {
+      if (!roomScene) return;
+      hideInfoCard();
+      const st = roomScene.getState();
+      roomScene.setView(st.view === "bathroom" ? "center" : "bathroom", false);
+      if (roomHint) roomHint.classList.add("is-hidden");
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && heroMode === "room") exitRoom(false);
   });
+
+  // =========================================================================
+  // MANUAL SWIPEABLE REAL-PHOTO TOUR (#recorrido-fotos, Zero Autoplay)
+  // =========================================================================
+  const ptSlides = Array.from(document.querySelectorAll("[data-pt-slide]"));
+  const ptDots = Array.from(document.querySelectorAll("[data-pt-go]"));
+  const ptPrev = document.getElementById("pt-prev");
+  const ptNext = document.getElementById("pt-next");
+  const ptCounter = document.getElementById("pt-counter");
+  const ptViewport = document.getElementById("pt-viewport");
+  let ptIndex = 0;
+
+  function showPt(idx) {
+    if (!ptSlides.length) return;
+    ptIndex = (idx + ptSlides.length) % ptSlides.length;
+    ptSlides.forEach((s, i) => s.classList.toggle("is-active", i === ptIndex));
+    ptDots.forEach((d, i) => {
+      const act = i === ptIndex;
+      d.classList.toggle("is-active", act);
+      d.setAttribute("aria-selected", act ? "true" : "false");
+    });
+    if (ptCounter) ptCounter.textContent = "0" + (ptIndex + 1) + " / 0" + ptSlides.length;
+  }
+  if (ptPrev) ptPrev.addEventListener("click", () => showPt(ptIndex - 1));
+  if (ptNext) ptNext.addEventListener("click", () => showPt(ptIndex + 1));
+  ptDots.forEach((d, i) => d.addEventListener("click", () => showPt(i)));
+
+  if (ptViewport) {
+    let psx = 0, psy = 0, pTrack = false;
+    ptViewport.addEventListener("pointerdown", (e) => {
+      pTrack = true; psx = e.clientX; psy = e.clientY;
+    }, { passive: true });
+    ptViewport.addEventListener("pointerup", (e) => {
+      if (!pTrack) return;
+      pTrack = false;
+      const dx = e.clientX - psx, dy = e.clientY - psy;
+      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        showPt(dx < 0 ? ptIndex + 1 : ptIndex - 1);
+      }
+    }, { passive: true });
+  }
+
+  // Deterministic QA & Video Recording API
+  window.__carlota3d = {
+    enter: enterRoom,
+    exit: exitRoom,
+    ensureRoom: ensureRoomScene,
+    setDoorProgress: (p) => { if (doorScene) doorScene.renderAt(p, true); },
+    setView: (mode, imm) => { if (roomScene) roomScene.setView(mode, imm); },
+    setOrientation: (yaw, pitch, fov, viewMode) => { if (roomScene) roomScene.setOrientation(yaw, pitch, fov, viewMode); },
+    lookAtHotspot: (id) => {
+      if (!roomScene) return;
+      const hs = roomScene.lookAtHotspot(id);
+      if (hs) showInfoCard(hs.label, hs.desc);
+    },
+    hideInfo: hideInfoCard,
+    state: () => ({
+      mode: heroMode,
+      room: roomScene ? roomScene.getState() : null
+    })
+  };
 
   // Editorial section reveals:
   // - On mobile/touch: pure IntersectionObserver + CSS class (ZERO ScrollTrigger on mobile!)
@@ -474,32 +412,6 @@
       });
     });
   }
-
-  // Deterministic helpers for video recording
-  window.__tour = {
-    seek: function (t) { tour.manual = true; pause(); render(t, true); },
-    next: next, prev: prev, goToChapter: goToChapter,
-    state: function () { return { t: tour.t, chapter: chapterAt(tour.t), playing: tour.playing, finished: tour.finished }; },
-    finaleAt: T_FIN + 1.2
-  };
-  window.__walkthrough = {
-    setScrollY: function (y) {
-      window.scrollTo(0, y);
-      updateHeader();
-      revealEls.forEach(function (el) {
-        const r = el.getBoundingClientRect();
-        if (r.top < window.innerHeight * 0.96) {
-          if (typeof gsap !== "undefined") gsap.killTweensOf(el);
-          el.classList.add("is-revealed");
-          el.style.opacity = "1";
-          el.style.transform = "translate3d(0,0,0)";
-        }
-      });
-    },
-    getMetrics: function () {
-      return { docHeight: document.documentElement.scrollHeight, viewHeight: window.innerHeight, stStart: 0, stEnd: 0 };
-    }
-  };
 
   // 4. Magnetic Buttons (desktop pointer only)
   if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
