@@ -16,8 +16,8 @@
   <meta property="og:image" content="./assets/img/01.jpg">
 
   <!-- Local Self-Hosted Fonts & Styles (Zero CDN dependency) -->
-  <link rel="stylesheet" href="./assets/fonts/fonts.css?v=20261230d">
-  <link rel="stylesheet" href="./assets/css/styles.css?v=20261230d">
+  <link rel="stylesheet" href="./assets/fonts/fonts.css?v=20261230e">
+  <link rel="stylesheet" href="./assets/css/styles.css?v=20261230e">
 
   <!-- Structured Data: LodgingBusiness (100% real data) -->
   <script type="application/ld+json">
@@ -129,6 +129,10 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 12V7a3 3 0 0 1 6 0v1m-8 4v3a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4v-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <span id="room-bath-label">Ver el baño</span>
             </button>
+            <button type="button" class="room-btn room-btn--maqueta" id="room-maqueta-btn" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 8v9l9 5 9-5V8M12 13v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              <span id="room-maqueta-label">Vista maqueta</span>
+            </button>
           </div>
 
           <!-- Compact Editorial Hotspot Info Card -->
@@ -165,17 +169,28 @@
               <span>C/ Juan Rabadán, 28 · Casco Antiguo · Sevilla</span>
             </div>
             <h1 class="hero-title">Un trocito de tu hogar en el centro de <em>Sevilla</em></h1>
-            <p class="hero-lead">C/ Juan Rabadán, 28 · Casco Antiguo. Pulsa en Entrar y recorre la habitación en 3D.</p>
+            <p class="hero-lead">C/ Juan Rabadán, 28 · Casco Antiguo. Pulsa la puerta para entrar y recorrer la habitación en 3D.</p>
             <div class="hero-ctas">
-              <button type="button" class="btn btn--albero btn--enter" id="hero-enter-btn" data-magnetic>
-                <span>Entrar</span>
-                <svg class="btn-enter-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m0 0-5-5m5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </button>
               <a href="#reservar" class="btn btn--outline-light" data-magnetic>Consultar disponibilidad</a>
               <a href="#recorrido-fotos" class="btn btn--ghost-light" data-magnetic>Ver fotos reales</a>
             </div>
           </div>
         </div>
+
+        <!-- Door-anchored entry button: projected onto the 3D glass doors -->
+        <button type="button" class="door-enter" id="hero-enter-btn" aria-label="Entrar en la habitación en 3D">
+          <span class="door-enter__ripple" aria-hidden="true"></span>
+          <span class="door-enter__ripple door-enter__ripple--second" aria-hidden="true"></span>
+          <span class="door-enter__badge">
+            <svg class="door-enter__icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5V21h15M5 21l10-2V4.5L14 3M5 21h15M11.5 12h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="door-enter__label">Entrar</span>
+          </span>
+          <span class="door-enter__pointer" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 20V5m0 0-6 6m6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </button>
 
         <!-- Warm-light veil: blends the 3D doorway smoothly into the 3D room -->
         <div class="tour-warm" id="tour-warm" aria-hidden="true"></div>
@@ -843,10 +858,10 @@
   </div>
 
   <!-- Self-Contained Local Scripts (Zero CDN dependency) -->
-  <script src="./assets/js/three.min.js?v=20261230d"></script>
-  <script src="./assets/js/gsap.min.js?v=20261230d"></script>
-  <script src="./assets/js/ScrollTrigger.min.js?v=20261230d"></script>
-  <script src="./assets/js/door-scene.js?v=20261230d"></script>
-  <script src="./assets/js/app.js?v=20261230d"></script>
+  <script src="./assets/js/three.min.js?v=20261230e"></script>
+  <script src="./assets/js/gsap.min.js?v=20261230e"></script>
+  <script src="./assets/js/ScrollTrigger.min.js?v=20261230e"></script>
+  <script src="./assets/js/door-scene.js?v=20261230e"></script>
+  <script src="./assets/js/app.js?v=20261230e"></script>
 </body>
 </html>
