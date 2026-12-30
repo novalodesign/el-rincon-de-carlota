@@ -1643,3 +1643,166 @@ button {
   .hero-location-pill { font-size: 0.58rem; padding: 5px 10px; }
   .hero-ctas .btn { padding: 10px 14px; font-size: 0.78rem; }
 }
+
+
+/* ==========================================================================
+   MOBILE-FIRST POLISH (phones up to 899px) — same richness as desktop, adapted
+   ========================================================================== */
+@media (max-width: 899px) {
+  .walkthrough-stage {
+    height: var(--stage-h, 100svh);
+    min-height: 0;
+  }
+
+  .menu-toggle { width: 44px; height: 44px; }
+  .brand-mark { padding-block: 6px; }
+
+  /* Hero copy sits on the street, fully above the chapter bar */
+  .hero-intro-overlay {
+    padding: 72px 18px calc(160px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, rgba(20,16,13,0) 0%, rgba(20,16,13,0) 46%, rgba(20,16,13,0.42) 68%, rgba(20,16,13,0.62) 100%);
+  }
+  .hero-title { font-size: clamp(1.5rem, 6.6vw, 1.8rem); line-height: 1.04; }
+  .hero-lead { font-size: 0.86rem; margin-top: 8px; }
+  .hero-location-pill { margin-bottom: 10px; font-size: 0.6rem; padding: 6px 11px; }
+  .hero-ctas { margin-top: 12px; gap: 8px; flex-wrap: nowrap; }
+  .hero-ctas .btn { min-height: 44px; padding: 10px 14px; font-size: 0.78rem; flex: 1 1 0; white-space: nowrap; }
+
+  .stage-progress-bar {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px 8px;
+  }
+  .progress-chapters { margin-bottom: 4px; }
+  .progress-chapter-btn {
+    min-height: 44px;
+    justify-content: flex-end;
+    padding-bottom: 6px;
+    font-size: 0.7rem;
+  }
+
+  /* Callouts stay above the chapter bar, compact but complete */
+  .callout-card {
+    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+    padding: 16px 18px 16px;
+    border-radius: 16px;
+  }
+  .callout-card__title { font-size: 1.38rem; }
+  .callout-card__text { font-size: 0.84rem; line-height: 1.5; }
+  .stage-top-badge { top: 72px; }
+
+  .mobile-sticky-bar {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .mobile-sticky-bar .btn { min-height: 46px; }
+
+  .section { padding-block: 64px; }
+  .section-header { margin-bottom: 28px; }
+
+  .room-card__body { padding: 20px 20px 22px; }
+  .room-card__cta { min-height: 44px; }
+
+  /* Gallery becomes a swipeable snap carousel with large photos */
+  .bento-gallery {
+    display: flex;
+    grid-template-columns: none;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 4px var(--gutter) 14px;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+  .bento-gallery::-webkit-scrollbar { display: none; }
+  .gallery-tile,
+  .gallery-tile--tall,
+  .gallery-tile--wide {
+    flex: 0 0 80%;
+    aspect-ratio: 4 / 5;
+    scroll-snap-align: start;
+    border-radius: 18px;
+  }
+  .gallery-tile__cap { padding: 36px 16px 14px; font-size: 0.82rem; }
+  .gallery-tile__cap span:last-child {
+    flex-shrink: 0;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(247, 243, 236, 0.16);
+    border: 1px solid rgba(247, 243, 236, 0.28);
+  }
+  .gallery-hint-mobile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: -4px;
+    font-size: 0.74rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--tinta-muted);
+  }
+
+  .amenity-card { padding: 20px 18px; }
+
+  .landmarks-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    gap: 12px;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 2px var(--gutter) 12px;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+  .landmarks-grid::-webkit-scrollbar { display: none; }
+  .landmark-card {
+    flex: 0 0 82%;
+    scroll-snap-align: start;
+  }
+  .map-frame { min-height: 280px; }
+
+  .trust-card { padding: 22px 18px; }
+  .trust-actions .btn { min-height: 44px; }
+
+  .booking-card { padding: 20px 16px 22px; }
+  .booking-step-pane h3 { font-size: 1.6rem; }
+  .choice-card { min-height: 64px; padding: 16px; }
+  .field input,
+  .field select,
+  .field textarea { font-size: 16px; min-height: 48px; }
+  .booking-nav .btn { min-height: 46px; }
+  .booking-direct-contact .btn { min-height: 46px; }
+
+  .faq-trigger { min-height: 56px; padding-block: 14px; }
+  .info-box { padding: 22px 18px; }
+  .info-row a { display: inline-flex; align-items: center; min-height: 44px; }
+
+  .footer-col a,
+  .footer-col li a { display: inline-flex; align-items: center; min-height: 44px; }
+  .site-footer { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+
+  .lightbox { padding: 64px 12px 28px; }
+  .lightbox__img-wrap { max-width: 100%; max-height: 68svh; }
+  .lightbox__img-wrap img { max-width: 100%; max-height: 68svh; }
+  .lightbox__nav { top: auto; bottom: 22px; transform: none; width: 48px; height: 48px; }
+  .lightbox__nav--prev { left: 18px; }
+  .lightbox__nav--next { right: 18px; }
+  .lightbox__caption { padding: 0 72px; margin-bottom: 8px; }
+  .lightbox__close { top: calc(12px + env(safe-area-inset-top, 0px)); right: 14px; width: 46px; height: 46px; }
+}
+
+@media (max-width: 899px) and (max-height: 700px) {
+  .hero-intro-overlay { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+  .hero-title { font-size: 1.42rem; }
+  .hero-lead { font-size: 0.8rem; }
+  .callout-card { padding: 14px 16px; }
+  .callout-card__title { font-size: 1.28rem; }
+  .callout-card__text { font-size: 0.8rem; }
+  .stage-top-badge { top: 66px; padding: 7px 12px; }
+}
+
+@media (min-width: 900px) {
+  .gallery-hint-mobile { display: none; }
+}
