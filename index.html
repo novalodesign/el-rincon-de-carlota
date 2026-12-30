@@ -153,7 +153,7 @@
               <span>C/ Juan Rabadán, 28 · Casco Antiguo · Sevilla</span>
             </div>
             <h1 class="hero-title">Un trocito de tu hogar en el centro de <em>Sevilla</em></h1>
-            <p class="hero-lead">C/ Juan Rabadán, 28 · Casco Antiguo. Desliza para entrar y recorrer cada estancia.</p>
+            <p class="hero-lead">C/ Juan Rabadán, 28 · Casco Antiguo. Las puertas se abren solas y te enseñamos cada estancia.</p>
             <div class="hero-ctas">
               <a href="#reservar" class="btn btn--albero" data-magnetic>Consultar disponibilidad</a>
               <a href="#estancias" class="btn btn--outline-light" data-magnetic>Ver las habitaciones</a>
@@ -161,10 +161,26 @@
           </div>
         </div>
 
-        <div class="scroll-cue" id="scroll-cue" aria-hidden="true">
-          <span>Desliza para entrar</span>
-          <span class="scroll-cue__line"></span>
+        <!-- Warm-light veil: blends the 3D doorway into the first real photo -->
+        <div class="tour-warm" id="tour-warm" aria-hidden="true"></div>
+
+        <!-- Story-style progress bars (top) -->
+        <div class="tour-stories" id="tour-stories" role="tablist" aria-label="Capítulos del recorrido">
+          <button type="button" class="tour-seg" data-chapter="0" aria-label="Portada"><i></i></button>
+          <button type="button" class="tour-seg" data-chapter="1" aria-label="Acceso"><i></i></button>
+          <button type="button" class="tour-seg" data-chapter="2" aria-label="Luz natural"><i></i></button>
+          <button type="button" class="tour-seg" data-chapter="3" aria-label="Dormitorio"><i></i></button>
+          <button type="button" class="tour-seg" data-chapter="4" aria-label="Baño"><i></i></button>
+          <button type="button" class="tour-seg" data-chapter="5" aria-label="Habitación forja"><i></i></button>
+          <button type="button" class="tour-seg" data-chapter="6" aria-label="Confort"><i></i></button>
+          <button type="button" class="tour-seg" data-chapter="7" aria-label="Final"><i></i></button>
         </div>
+
+        <!-- Small pause / play control -->
+        <button type="button" class="tour-pause" id="tour-pause" aria-label="Pausar el recorrido" aria-pressed="false">
+          <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/></svg>
+          <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.4-6.8c.6-.4.6-1.4 0-1.8L9.6 4.3C8.9 3.9 8 4.4 8 5.2z"/></svg>
+        </button>
 
         <!-- Layer 4: Top-Left Architectural Pill Badge -->
         <div class="stage-top-badge" id="stage-top-badge">
@@ -295,22 +311,28 @@
           </div>
         </div>
 
-        <!-- Layer 6: Bottom Interactive Chapter Progress Scrub Bar -->
-        <div class="stage-progress-bar" aria-label="Capítulos del recorrido">
-          <div class="progress-chapters">
-            <button type="button" class="progress-chapter-btn is-active" data-chapter="0"><span class="ch-idx">01</span><span class="ch-lbl">Portada</span></button>
-            <button type="button" class="progress-chapter-btn" data-chapter="1"><span class="ch-idx">02</span><span class="ch-lbl">Acceso</span></button>
-            <button type="button" class="progress-chapter-btn" data-chapter="2"><span class="ch-idx">03</span><span class="ch-lbl">Luz</span></button>
-            <button type="button" class="progress-chapter-btn" data-chapter="3"><span class="ch-idx">04</span><span class="ch-lbl">Dormitorio</span></button>
-            <button type="button" class="progress-chapter-btn" data-chapter="4"><span class="ch-idx">05</span><span class="ch-lbl">Baño</span></button>
-            <button type="button" class="progress-chapter-btn" data-chapter="5"><span class="ch-idx">06</span><span class="ch-lbl">Forja</span></button>
-            <button type="button" class="progress-chapter-btn" data-chapter="6"><span class="ch-idx">07</span><span class="ch-lbl">Confort</span></button>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="progress-fill"></div>
-            <div class="progress-knob" id="progress-knob"></div>
+        <!-- Final frame: CTAs + replay -->
+        <div class="stage-finale" id="stage-finale" aria-hidden="true">
+          <div class="stage-finale__inner">
+            <span class="hero-location-pill"><span class="dot"></span><span>C/ Juan Rabadán, 28 · Casco Antiguo · Sevilla</span></span>
+            <p class="stage-finale__title">Un trocito de tu hogar en el centro de <em>Sevilla</em></p>
+            <div class="stage-finale__ctas">
+              <a href="#reservar" class="btn btn--albero" data-magnetic>Consultar disponibilidad</a>
+              <a href="https://wa.me/34609470591?text=Hola%2C%20quiero%20consultar%20disponibilidad%20en%20El%20Rinc%C3%B3n%20de%20Carlota." target="_blank" rel="noopener noreferrer" class="btn btn--outline-light" data-magnetic>WhatsApp</a>
+            </div>
+            <button type="button" class="stage-finale__replay" id="tour-replay">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+              <span>Ver de nuevo</span>
+            </button>
           </div>
         </div>
+
+        <!-- Skip / continue hint -->
+        <button type="button" class="tour-skip" id="tour-skip">
+          <span>Saltar</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m0 0-6-6m6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <p class="tour-sr" id="tour-live" aria-live="polite"></p>
 
       </div>
     </section>
