@@ -59,7 +59,10 @@
       const prevW = lockedW;
       lockStageHeight();
       if (lockedW !== prevW || !isTouchOrMobile()) {
-        if (doorScene) doorScene.resize();
+        if (doorScene) {
+          doorScene.resize();
+          if (heroMode === "facade") doorScene.renderAt(0, true);
+        }
         if (roomScene) roomScene.resize();
       }
     }, 180);
@@ -77,7 +80,7 @@
     if (roomScriptPromise) return roomScriptPromise;
     roomScriptPromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "./assets/js/room-scene.js?v=20261230d";
+      s.src = "./assets/js/room-scene.js?v=20261230e";
       s.async = true;
       s.onload = () => resolve();
       s.onerror = (e) => reject(e);
@@ -128,7 +131,13 @@
         btn.style.visibility = "visible";
         btn.style.opacity = "1";
         btn.style.pointerEvents = "auto";
-        btn.style.transform = "translate3d(" + (h.x - 16).toFixed(1) + "px," + (h.y - 16).toFixed(1) + "px,0)";
+        let pinX = h.x - 16;
+        if (h.overview) {
+          if (!btn._labelWidth) btn._labelWidth = btn.offsetWidth;
+          const lw = btn._labelWidth || 100;
+          pinX = Math.max(6, Math.min(h.width - lw - 6, h.x - lw / 2));
+        }
+        btn.style.transform = "translate3d(" + pinX.toFixed(1) + "px," + (h.y - 16).toFixed(1) + "px,0)";
       } else {
         btn.style.opacity = "0";
         btn.style.visibility = "hidden";
@@ -149,8 +158,18 @@
         },
         onViewChange: (view) => {
           const isBath = view === "bathroom";
+          const isMaqueta = view === "maqueta";
+          roomLayer.classList.toggle("is-maqueta", isMaqueta);
+          const mb = document.getElementById("room-maqueta-btn");
+          const ml = document.getElementById("room-maqueta-label");
+          if (mb) mb.setAttribute("aria-pressed", isMaqueta ? "true" : "false");
+          if (ml) ml.textContent = isMaqueta ? "Volver dentro" : "Vista maqueta";
+          if (roomHint) roomHint.innerHTML = isMaqueta
+            ? '<span>' + (isTouchOrMobile() ? 'Arrastra para girar · pellizca para ampliar' : 'Arrastra para girar · usa la rueda para ampliar') + '</span>'
+            : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12H7m0 0 4-4m-4 4 4 4m10-4-4-4m4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Desliza para mirar alrededor';
+          if (isMaqueta && roomHint) roomHint.classList.remove("is-hidden");
           if (bathBtn) bathBtn.setAttribute("aria-pressed", isBath ? "true" : "false");
-          if (bathLabel) bathLabel.textContent = isBath ? "Centro de la habitación" : "Ver el baño";
+          if (bathLabel) bathLabel.textContent = isBath ? "Habitación" : "Ver el baño";
         },
         onReady: () => {
           if (roomLoading) roomLoading.classList.remove("is-visible");
@@ -170,6 +189,50 @@
   // =========================================================================
   // HERO STATE MACHINE: facade <-> entering <-> room <-> exiting
   // =========================================================================
+  // Lock the document while inside the room, especially on iOS Safari.
+  let roomScrollLock = null;
+  function lockRoomScroll() {
+    if (roomScrollLock) return;
+    const body = document.body;
+    roomScrollLock = {
+      x: window.scrollX || 0,
+      y: window.scrollY || window.pageYOffset || 0,
+      top: body.style.top,
+      left: body.style.left,
+      position: body.style.position,
+      width: body.style.width
+    };
+    body.style.position = "fixed";
+    body.style.top = -roomScrollLock.y + "px";
+    body.style.left = -roomScrollLock.x + "px";
+    body.style.width = "100%";
+    document.documentElement.classList.add("room-scroll-locked");
+    body.classList.add("room-scroll-locked");
+  }
+  function unlockRoomScroll() {
+    if (!roomScrollLock) return;
+    const saved = roomScrollLock;
+    roomScrollLock = null;
+    const body = document.body;
+    document.documentElement.classList.remove("room-scroll-locked");
+    body.classList.remove("room-scroll-locked");
+    body.style.position = saved.position;
+    body.style.top = saved.top;
+    body.style.left = saved.left;
+    body.style.width = saved.width;
+    window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
+  }
+
+  function preventRoomScroll(e) {
+    if (roomScrollLock && e.cancelable) e.preventDefault();
+  }
+  if (roomCanvas) roomCanvas.addEventListener("touchmove", preventRoomScroll, { passive: false });
+  if (stage) stage.addEventListener("touchmove", preventRoomScroll, { passive: false });
+  document.addEventListener("touchmove", preventRoomScroll, { passive: false });
+  document.addEventListener("touchstart", (e) => {
+    if (roomScrollLock && e.touches.length > 1 && e.cancelable) e.preventDefault();
+  }, { passive: false });
+
   let heroMode = "facade";
   let transRaf = 0;
 
@@ -181,6 +244,8 @@
   function enterRoom(instant) {
     if (heroMode === "entering" || heroMode === "room") return;
     heroMode = "entering";
+    lockRoomScroll();
+    setDoorEnterVisible(false);
     if (live) live.textContent = "Entrando en la habitación en 3D";
 
     const prep = ensureRoomScene();
@@ -188,7 +253,7 @@
 
     prep.then((rs) => {
       if (roomLoading) roomLoading.classList.remove("is-visible");
-      if (!rs) { heroMode = "facade"; return; }
+      if (!rs) { heroMode = "facade"; unlockRoomScroll(); setDoorEnterVisible(true); return; }
 
       if (instant || reduceMotion) {
         if (doorScene) doorScene.renderAt(1, true);
@@ -258,6 +323,7 @@
     if (transRaf) { cancelAnimationFrame(transRaf); transRaf = 0; }
     heroMode = "exiting";
     hideInfoCard();
+    unlockRoomScroll();
 
     if (instant || reduceMotion) {
       if (roomScene) roomScene.setActive(false);
@@ -267,6 +333,7 @@
       if (heroOverlay) { heroOverlay.style.opacity = "1"; heroOverlay.style.transform = "translate3d(0,0,0)"; heroOverlay.style.pointerEvents = "auto"; }
       if (warmVeil) warmVeil.style.opacity = "0";
       heroMode = "facade";
+      setDoorEnterVisible(true);
       return;
     }
 
@@ -303,13 +370,22 @@
         if (warmVeil) warmVeil.style.opacity = "0";
         if (doorScene) doorScene.renderAt(0, true);
         heroMode = "facade";
+        setDoorEnterVisible(true);
         if (live) live.textContent = "De vuelta a la fachada de El Rincón de Carlota.";
       }
     }
     transRaf = requestAnimationFrame(step);
   }
 
-  if (enterBtn) enterBtn.addEventListener("click", () => enterRoom(false));
+  const maquetaBtn = document.getElementById("room-maqueta-btn");
+  if (maquetaBtn) maquetaBtn.addEventListener("click", () => {
+    if (!roomScene || (heroMode !== "room" && heroMode !== "entering")) return;
+    const st = roomScene.getState();
+    if (st.transitioning) return;
+    hideInfoCard();
+    pinMap.forEach((b) => b.classList.remove("is-active"));
+    roomScene.setMaqueta(st.view !== "maqueta", reduceMotion);
+  });
   if (exitBtn) exitBtn.addEventListener("click", () => exitRoom(false));
   if (bathBtn) {
     bathBtn.addEventListener("click", () => {
@@ -323,6 +399,111 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && heroMode === "room") exitRoom(false);
   });
+
+  // =========================================================================
+  // DOOR-ANCHORED ENTER BUTTON — positions only when the resting façade renders
+  // (load, resize, fonts, return to façade). No idle animation-frame callbacks.
+  // =========================================================================
+  let lastDoorTransform = "";
+  function setDoorEnterVisible(visible) {
+    if (!stage) return;
+    stage.classList.toggle("door-enter-unavailable", !visible);
+    if (enterBtn) {
+      enterBtn.hidden = !visible;
+      enterBtn.setAttribute("aria-hidden", visible ? "false" : "true");
+    }
+    if (visible && doorScene && doorScene.getDoorAnchor) placeDoorEnter(doorScene.getDoorAnchor());
+    if (visible && enterBtn && document.activeElement === document.body && keyboardEntry) {
+      enterBtn.focus({ preventScroll: true });
+    }
+    if (!visible) stage.style.cursor = "";
+  }
+  let keyboardEntry = false;
+
+  function placeDoorEnter(a) {
+    if (!enterBtn || !a || enterBtn.hidden) return;
+    const bw = enterBtn.offsetWidth;
+    const bh = enterBtn.offsetHeight;
+    if (!bw || !bh) return;
+    let x = a.x, y = a.y;
+    const ripple = Math.min(12, bw * 0.12);
+    const pointer = enterBtn.querySelector(".door-enter__pointer");
+    const pointerExtra = (pointer ? pointer.offsetHeight : 0) + 12;
+
+    // Keep the badge and its arrow off both painted signs.
+    a.signs.forEach((sg) => {
+      const horizontal = x + bw / 2 + ripple > sg.left && x - bw / 2 - ripple < sg.right;
+      const vertical = y + bh / 2 + pointerExtra > sg.top && y - bh / 2 - ripple < sg.bottom;
+      if (horizontal && vertical) y = sg.bottom + bh / 2 + ripple + 4;
+    });
+    x = Math.max(bw / 2 + 6, Math.min(a.width - bw / 2 - 6, x));
+    y = Math.max(bh / 2 + 6, Math.min(a.height - bh / 2 - pointerExtra - 6, y));
+
+    const tr = "translate3d(" + Math.round(x) + "px," + Math.round(y) + "px,0) translate(-50%,-50%)";
+    if (tr !== lastDoorTransform) {
+      enterBtn.style.transform = tr;
+      lastDoorTransform = tr;
+    }
+    enterBtn.classList.add("is-placed");
+  }
+
+  if (enterBtn) enterBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    keyboardEntry = e.detail === 0;
+    enterRoom(false);
+  });
+
+  if (enterBtn && doorScene && doorScene.onDoorAnchor) {
+    doorScene.onDoorAnchor(placeDoorEnter);
+    const refreshDoorEnter = () => {
+      if (heroMode === "facade") placeDoorEnter(doorScene.getDoorAnchor());
+    };
+    window.addEventListener("load", refreshDoorEnter, { once: true });
+    window.addEventListener("pageshow", refreshDoorEnter);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refreshDoorEnter);
+    if (window.ResizeObserver && stage) {
+      let previousSize = "";
+      const observer = new ResizeObserver(() => {
+        const size = stage.offsetWidth + "x" + stage.offsetHeight;
+        if (size === previousSize) return;
+        const first = previousSize === "";
+        previousSize = size;
+        if (first || heroMode !== "facade") return;
+        doorScene.resize();
+        doorScene.renderAt(0, true);
+      });
+      observer.observe(stage);
+    }
+
+    let down = null;
+    stage.addEventListener("pointerdown", (e) => {
+      down = { x: e.clientX, y: e.clientY };
+    }, { passive: true });
+    stage.addEventListener("pointercancel", () => { down = null; }, { passive: true });
+
+    const isControl = (target) => target instanceof Element &&
+      !!target.closest("a, button, input, select, textarea, .room-layer, .room-hud-top");
+
+    stage.addEventListener("click", (e) => {
+      if (heroMode !== "facade" || e.defaultPrevented || isControl(e.target)) return;
+      const moved = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10;
+      down = null;
+      keyboardEntry = false;
+      if (!moved && doorScene.hitTestDoor(e.clientX, e.clientY)) enterRoom(false);
+    });
+
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      stage.addEventListener("pointermove", (e) => {
+        if (heroMode !== "facade") return;
+        const hit = !isControl(e.target) && doorScene.hitTestDoor(e.clientX, e.clientY);
+        const cursor = hit ? "pointer" : "";
+        if (stage.style.cursor !== cursor) stage.style.cursor = cursor;
+      }, { passive: true });
+      stage.addEventListener("pointerleave", () => { stage.style.cursor = ""; });
+    }
+  } else if (enterBtn) {
+    enterBtn.classList.add("door-enter--fallback");
+  }
 
   // =========================================================================
   // MANUAL SWIPEABLE REAL-PHOTO TOUR (#recorrido-fotos, Zero Autoplay)
@@ -370,6 +551,8 @@
     enter: enterRoom,
     exit: exitRoom,
     ensureRoom: ensureRoomScene,
+    doorAnchor: () => doorScene && doorScene.getDoorAnchor ? doorScene.getDoorAnchor() : null,
+    setMaqueta: (on, immediate) => { if (roomScene) roomScene.setMaqueta(on, immediate); },
     setDoorProgress: (p) => { if (doorScene) doorScene.renderAt(p, true); },
     setView: (mode, imm) => { if (roomScene) roomScene.setView(mode, imm); },
     setOrientation: (yaw, pitch, fov, viewMode) => { if (roomScene) roomScene.setOrientation(yaw, pitch, fov, viewMode); },

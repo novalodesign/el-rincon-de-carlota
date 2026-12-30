@@ -511,10 +511,10 @@
     scene.add(ceilMesh);
 
     // Architectural ceiling perimeter soffit step along West wall (as in real photos)
-    addBox(scene, 0.42, 0.14, D, matCeiling, X_W + 0.21, H - 0.07, 0.05, false, true);
+    addBox(scene, 0.42, 0.14, D, matCeiling, X_W + 0.21, H - 0.07, 0.05, false, true).userData.ceiling = true;
     // Warm subtle LED cove strip tucked along the soffit step
     const matCove = new THREE.MeshBasicMaterial({ color: 0xFFF2D6 });
-    addBox(scene, 0.02, 0.02, D - 0.3, matCove, X_W + 0.425, H - 0.11, 0.05, false, false);
+    addBox(scene, 0.02, 0.02, D - 0.3, matCove, X_W + 0.425, H - 0.11, 0.05, false, false).userData.ceiling = true;
 
     // West wall (Desk + Mirror + TV + Steel Bunk Bed)
     const westWall = new THREE.Mesh(new THREE.PlaneGeometry(D, H), matWall);
@@ -581,6 +581,7 @@
     function buildWindow(cx, width, openRightLeaf) {
       const g = new THREE.Group();
       g.position.set(cx, 1.59, Z_N - 0.06);
+      g.userData.wallWindow = true;
       scene.add(g);
 
       const winH = 1.34;
@@ -1092,55 +1093,91 @@
     bath.add(northGlass);
 
     // Matte Black Aluminum Enclosure Frame — West Face (X = BX0, facing room!)
-    // 3 bays: North fixed frosted panel (0.28..0.98), Center OPEN sliding doorway (0.98..1.72), South fixed frosted panel (1.72..2.50)
+    // 3 bays: North fixed frosted panel, Center OPEN sliding doorway (0.84..1.66), South fixed frosted panel
     addBox(bath, frameThick, frameThick, BD, matBlackMetal, BX0, H - frameThick / 2, BZ0 + BD / 2, false, false);
     addBox(bath, frameThick, 0.032, BD, matBlackMetal, BX0, 0.016, BZ0 + BD / 2, false, false);
-    [BZ0, 0.98, 1.74, Z_S - 0.02].forEach(function (mz) {
+    [BZ0, 0.84, 1.66, Z_S - 0.02].forEach(function (mz) {
       addBox(bath, frameThick, H, frameThick, matBlackMetal, BX0, H / 2, mz, true, false);
     });
     // North frosted panel
-    const westGlass1 = new THREE.Mesh(new THREE.PlaneGeometry(0.68, H - 0.08), matFrostedGlass);
+    const westGlass1 = new THREE.Mesh(new THREE.PlaneGeometry(0.54, H - 0.08), matFrostedGlass);
     westGlass1.rotation.y = -Math.PI / 2;
-    westGlass1.position.set(BX0, H / 2, 0.63);
+    westGlass1.position.set(BX0, H / 2, 0.56);
     bath.add(westGlass1);
     // South frosted panel + slid-open sliding door leaf overlapped cleanly behind it
-    const westGlass3 = new THREE.Mesh(new THREE.PlaneGeometry(0.74, H - 0.08), matFrostedGlass);
+    const westGlass3 = new THREE.Mesh(new THREE.PlaneGeometry(0.80, H - 0.08), matFrostedGlass);
     westGlass3.rotation.y = -Math.PI / 2;
-    westGlass3.position.set(BX0, H / 2, 2.12);
+    westGlass3.position.set(BX0, H / 2, 2.08);
     bath.add(westGlass3);
+    // Frosted sliding leaf parked behind the south fixed panel; doorway stays open.
+    const slidingLeaf = new THREE.Mesh(new THREE.PlaneGeometry(0.76, H - 0.12), matFrostedGlass);
+    slidingLeaf.rotation.y = -Math.PI / 2;
+    slidingLeaf.position.set(BX0 + 0.055, H / 2, 2.06);
+    bath.add(slidingLeaf);
+    addBox(bath, 0.035, H - 0.08, 0.035, matBlackMetal, BX0 + 0.055, H / 2, 1.68, false, false);
     // Vertical black door pull handle on open edge
-    addBox(bath, 0.018, 0.34, 0.022, matBlackMetal, BX0 - 0.025, 1.12, 1.76, false, false);
+    addBox(bath, 0.018, 0.34, 0.022, matBlackMetal, BX0 + 0.075, 1.12, 1.70, false, false);
 
-    // Matte Black Rain Shower Set on East Bathroom Wall (X = X_E - 0.04, Z = 1.26)
+    // Interior layout, entering towards +X: sink straight ahead,
+    // toilet immediately on the right (+Z), shower in the far-right corner.
+    function bathCylinder(parent, rt, rb, h, mat, x, y, z, segments) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, segments || 24), mat);
+      m.position.set(x, y, z);
+      parent.add(m);
+      return m;
+    }
+
+    const showerTilesCanvas = document.createElement("canvas");
+    showerTilesCanvas.width = 256;
+    showerTilesCanvas.height = 512;
+    const stc = showerTilesCanvas.getContext("2d");
+    stc.fillStyle = "#D5D3CD";
+    stc.fillRect(0, 0, 256, 512);
+    for (let row = 0; row < 20; row++) {
+      for (let col = -1; col < 5; col++) {
+        const tx = col * 64 + (row % 2 ? 32 : 0);
+        const ty = row * 25.6;
+        stc.fillStyle = (row + col) % 3 === 0 ? "#F8F7F3" : "#F1F0EB";
+        stc.fillRect(tx + 1, ty + 1, 62, 23.6);
+      }
+    }
+    const showerTilesTex = new THREE.CanvasTexture(showerTilesCanvas);
+        if (THREE.sRGBEncoding) showerTilesTex.encoding = THREE.sRGBEncoding;
+    const matShowerTile = new THREE.MeshStandardMaterial({
+      map: showerTilesTex, color: 0xFFFFFF, roughness: 0.27,
+      metalness: 0, side: THREE.DoubleSide
+    });
+
+    const SH_X0 = 1.39, SH_Z0 = 1.68;
+    const showerBackEast = new THREE.Mesh(new THREE.PlaneGeometry(Z_S - SH_Z0, H - 0.03), matShowerTile);
+    showerBackEast.rotation.y = -Math.PI / 2;
+    showerBackEast.position.set(X_E - 0.022, H / 2, (SH_Z0 + Z_S) / 2);
+    showerBackEast.receiveShadow = true;
+    bath.add(showerBackEast);
+    const showerBackSouth = new THREE.Mesh(new THREE.PlaneGeometry(X_E - SH_X0, H - 0.03), matShowerTile);
+    showerBackSouth.rotation.y = Math.PI;
+    showerBackSouth.position.set((SH_X0 + X_E) / 2, H / 2, Z_S - 0.022);
+    showerBackSouth.receiveShadow = true;
+    bath.add(showerBackSouth);
+    addBox(bath, X_E - SH_X0 - 0.02, 0.035, Z_S - SH_Z0 - 0.02, matCeramic,
+      (SH_X0 + X_E) / 2, 0.026, (SH_Z0 + Z_S) / 2, false, true);
+    addBox(bath, 0.04, 0.008, 0.55, matBlackMetal, X_E - 0.12, 0.047, 2.09, false, false);
+
+    // Black rain shower mounted on the right-hand wall, in the far corner.
     const shower = new THREE.Group();
-    shower.position.set(X_E - 0.03, 0, 1.24);
+    shower.position.set(1.82, 0, Z_S - 0.035);
+    shower.rotation.y = -Math.PI / 2;
     bath.add(shower);
-    // Thermostatic mixer valve bar
     addBox(shower, 0.06, 0.055, 0.24, matBlackMetal, -0.03, 1.08, 0, false, false);
-    // Tall vertical black riser pipe
-    const riser = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.16, 12), matBlackMetal);
-    riser.position.set(-0.04, 1.66, 0);
-    shower.add(riser);
-    // Overhead horizontal shower arm
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 12), matBlackMetal);
+    bathCylinder(shower, 0.012, 0.012, 1.16, matBlackMetal, -0.04, 1.66, 0, 12);
+    const arm = bathCylinder(shower, 0.012, 0.012, 0.36, matBlackMetal, -0.22, 2.22, 0, 12);
     arm.rotation.z = Math.PI / 2;
-    arm.position.set(-0.22, 2.22, 0);
-    shower.add(arm);
-    // Large round overhead matte-black rain showerhead!
-    const rainHead = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.016, 24), matBlackMetal);
-    rainHead.position.set(-0.38, 2.19, 0);
+    const rainHead = bathCylinder(shower, 0.135, 0.135, 0.016, matBlackMetal, -0.38, 2.19, 0, 32);
     rainHead.castShadow = true;
-    shower.add(rainHead);
-    // Handheld shower wand on bracket
-    const wand = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.011, 0.20, 10), matBlackMetal);
-    wand.position.set(-0.08, 1.56, 0.12);
+    const wand = bathCylinder(shower, 0.014, 0.011, 0.20, matBlackMetal, -0.08, 1.56, 0.12, 12);
     wand.rotation.z = 0.28;
-    shower.add(wand);
-    const wandHead = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.018, 14), matBlackMetal);
-    wandHead.position.set(-0.11, 1.66, 0.12);
+    const wandHead = bathCylinder(shower, 0.042, 0.038, 0.018, matBlackMetal, -0.11, 1.66, 0.12, 20);
     wandHead.rotation.z = 0.45;
-    shower.add(wandHead);
-    // Wall bracket & flexible black shower hose from mixer to handheld wand
     addBox(shower, 0.08, 0.025, 0.025, matBlackMetal, -0.04, 1.54, 0.12, false, false);
     const hoseCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.04, 1.06, 0.06),
@@ -1148,55 +1185,119 @@
       new THREE.Vector3(-0.08, 1.02, 0.15),
       new THREE.Vector3(-0.07, 1.46, 0.12)
     ]);
-    const hoseMesh = new THREE.Mesh(new THREE.TubeGeometry(hoseCurve, 20, 0.007, 8, false), matBlackMetal);
-    shower.add(hoseMesh);
+    shower.add(new THREE.Mesh(new THREE.TubeGeometry(hoseCurve, 20, 0.007, 8, false), matBlackMetal));
 
-    // Clear Glass Shower Partition Screen separating vanity & shower
-    const showerScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 2.05), matClearGlass);
-    showerScreen.position.set(X_E - 0.44, 1.04, 0.84);
+    // Clear glass L-shaped shower screen, with an opening on the left to step in.
+    const showerScreen = new THREE.Mesh(new THREE.PlaneGeometry(X_E - SH_X0 - 0.03, 2.05), matClearGlass);
+    showerScreen.position.set((SH_X0 + X_E) / 2, 1.065, SH_Z0);
     bath.add(showerScreen);
-    addBox(bath, 0.84, 0.025, 0.025, matBlackMetal, X_E - 0.44, 2.06, 0.84, false, false);
+    addBox(bath, X_E - SH_X0, 0.025, 0.025, matBlackMetal, (SH_X0 + X_E) / 2, 2.09, SH_Z0, false, false);
+    addBox(bath, 0.025, 2.06, 0.025, matBlackMetal, SH_X0, 1.06, SH_Z0, false, false);
+    const showerFront = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 2.05), matClearGlass);
+    showerFront.rotation.y = Math.PI / 2;
+    showerFront.position.set(SH_X0, 1.065, Z_S - 0.235);
+    bath.add(showerFront);
+    addBox(bath, 0.025, 2.06, 0.025, matBlackMetal, SH_X0, 1.06, Z_S - 0.45, false, false);
+    addBox(bath, 0.025, 0.025, 0.43, matBlackMetal, SH_X0, 2.09, Z_S - 0.235, false, false);
 
-    // Floating Dark-Wood Vanity + White Ceramic Basin + Backlit LED Mirror (North Interior Wall)
+    // Floating dark-wood vanity, recessed ceramic basin and backlit mirror,
+    // on the east wall directly opposite the bathroom entrance.
     const vanity = new THREE.Group();
-    vanity.position.set(1.18, 0, BZ0 + 0.24);
+    vanity.position.set(X_E - 0.25, 0, 1.25);
+    vanity.rotation.y = -Math.PI / 2;
     bath.add(vanity);
-    addBox(vanity, 0.64, 0.36, 0.40, matWalnutDark, 0, 0.72, 0, true, true);
-    // White ceramic countertop basin
-    addBox(vanity, 0.66, 0.05, 0.42, matCeramic, 0, 0.92, 0, false, true);
-    // Matte black basin mixer tap
-    const tap = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.16, 10), matBlackMetal);
-    tap.position.set(0, 1.02, -0.14);
-    vanity.add(tap);
-    // Warm Backlit LED Rectangular Mirror above vanity (matching hab-4!)
+    addBox(vanity, 0.78, 0.38, 0.44, matWalnutDark, 0, 0.67, 0, true, true);
+    addBox(vanity, 0.74, 0.17, 0.012, matWalnut, 0, 0.76, 0.226, false, true);
+    addBox(vanity, 0.74, 0.17, 0.012, matWalnut, 0, 0.575, 0.226, false, true);
+    addBox(vanity, 0.30, 0.018, 0.025, matBlackMetal, 0, 0.76, 0.242, false, false);
+    addBox(vanity, 0.30, 0.018, 0.025, matBlackMetal, 0, 0.575, 0.242, false, false);
+    addBox(vanity, 0.82, 0.045, 0.47, matCeramic, 0, 0.885, 0, false, true);
+
+    const basinProfile = [
+      [0.00, 0.00], [0.20, 0.00], [0.28, 0.035], [0.31, 0.11],
+      [0.305, 0.135], [0.28, 0.14], [0.265, 0.11], [0.22, 0.045],
+      [0.12, 0.025], [0.00, 0.025]
+    ].map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+    const basinMat = matCeramic.clone();
+    basinMat.side = THREE.DoubleSide;
+    const basin = new THREE.Mesh(new THREE.LatheGeometry(basinProfile, 48), basinMat);
+    basin.scale.set(1, 1, 0.66);
+    basin.position.set(0, 0.907, 0.025);
+    basin.castShadow = true;
+    basin.receiveShadow = true;
+    vanity.add(basin);
+    bathCylinder(vanity, 0.022, 0.022, 0.006, matChrome, 0, 0.935, 0.025, 20);
+    bathCylinder(vanity, 0.026, 0.030, 0.025, matBlackMetal, 0, 0.92, -0.185, 20);
+    const tapCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.925, -0.185),
+      new THREE.Vector3(0, 1.10, -0.185),
+      new THREE.Vector3(0, 1.145, -0.15),
+      new THREE.Vector3(0, 1.14, -0.075),
+      new THREE.Vector3(0, 1.11, -0.055)
+    ]);
+    vanity.add(new THREE.Mesh(new THREE.TubeGeometry(tapCurve, 20, 0.014, 10, false), matBlackMetal));
+    addBox(vanity, 0.018, 0.045, 0.018, matBlackMetal, 0.045, 1.035, -0.185, false, false);
+    bathCylinder(vanity, 0.025, 0.027, 0.11, matBlackMetal, -0.34, 0.962, -0.12, 16);
+    addBox(vanity, 0.12, 0.035, 0.17, matWhiteBedding, 0.34, 0.925, 0.06, false, false);
+
     const ledHalo = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.66, 0.86),
+      new THREE.PlaneGeometry(0.70, 0.88),
       new THREE.MeshBasicMaterial({ color: 0xFFF2D8 })
     );
-    ledHalo.position.set(0, 1.56, -0.19);
+    ledHalo.position.set(0, 1.59, -0.225);
     vanity.add(ledHalo);
+    const mirrorCanvas = document.createElement("canvas");
+    mirrorCanvas.width = 128; mirrorCanvas.height = 192;
+    const mc = mirrorCanvas.getContext("2d");
+    const mg = mc.createLinearGradient(0, 0, 128, 192);
+    mg.addColorStop(0, "#DDE3E3");
+    mg.addColorStop(0.42, "#B9C3C5");
+    mg.addColorStop(0.5, "#E8EBE8");
+    mg.addColorStop(0.58, "#C5CECD");
+    mg.addColorStop(1, "#AAB3B2");
+    mc.fillStyle = mg; mc.fillRect(0, 0, 128, 192);
+    const mirrorTex = new THREE.CanvasTexture(mirrorCanvas);
+    if (THREE.sRGBEncoding) mirrorTex.encoding = THREE.sRGBEncoding;
     const bathMirror = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.60, 0.80),
-      new THREE.MeshStandardMaterial({ color: 0xDCE3E8, roughness: 0.08, metalness: 0.75, envMapIntensity: 1.2 })
+      new THREE.PlaneGeometry(0.65, 0.83),
+      new THREE.MeshBasicMaterial({ map: mirrorTex })
     );
-    bathMirror.position.set(0, 1.56, -0.18);
+    bathMirror.position.set(0, 1.59, -0.218);
     vanity.add(bathMirror);
 
-    // White Wall-Hung Ceramic Toilet (South Bathroom Wall, Z = Z_S - 0.28)
+    // Toilet immediately to the right after entering, backed against the right wall.
     const toilet = new THREE.Group();
-    toilet.position.set(1.38, 0, Z_S - 0.26);
+    toilet.position.set(1.00, 0, Z_S - 0.32);
+    toilet.name = "toilet";
     bath.add(toilet);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.34, 18), matCeramic);
-    bowl.scale.set(1.0, 1.0, 1.28);
-    bowl.position.set(0, 0.32, 0);
+    const pedestal = bathCylinder(toilet, 0.135, 0.115, 0.32, matCeramic, 0, 0.17, 0.035, 28);
+    pedestal.scale.z = 1.35;
+    pedestal.castShadow = true;
+    const bowl = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), matCeramic);
+    bowl.scale.set(0.195, 0.17, 0.265);
+    bowl.position.set(0, 0.34, -0.035);
     bowl.castShadow = true;
     toilet.add(bowl);
-    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.032, 18), matCeramic);
-    seat.scale.set(1.0, 1.0, 1.28);
-    seat.position.set(0, 0.495, 0);
-    toilet.add(seat);
-    // Dual-flush chrome plate on South wall
-    addBox(toilet, 0.20, 0.13, 0.014, matChrome, 0, 1.06, 0.24, false, false);
+    const seat = bathCylinder(toilet, 1, 1, 0.032, matCeramic, 0, 0.455, -0.035, 40);
+    seat.scale.set(0.20, 1, 0.265);
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12), matCeramic);
+    lid.scale.set(0.185, 0.025, 0.247);
+    lid.position.set(0, 0.477, -0.04);
+    toilet.add(lid);
+    // Closed lid and cistern
+    addBox(toilet, 0.36, 0.38, 0.14, matCeramic, 0, 0.66, 0.235, true, true);
+    addBox(toilet, 0.38, 0.035, 0.16, matCeramic, 0, 0.865, 0.235, true, true);
+    bathCylinder(toilet, 0.025, 0.025, 0.012, matChrome, 0, 0.889, 0.235, 20);
+    // Toilet-paper holder on the right wall beside the toilet
+    const paper = bathCylinder(bath, 0.055, 0.055, 0.11, matCeramic, 0.72, 0.72, Z_S - 0.09, 24);
+    paper.rotation.z = Math.PI / 2;
+    addBox(bath, 0.15, 0.018, 0.018, matBlackMetal, 0.72, 0.72, Z_S - 0.035, false, false);
+
+    // Towel rail on the left wall, keeping the central passage clear.
+    addBox(bath, 0.52, 0.018, 0.018, matBlackMetal, 1.55, 1.15, BZ0 + 0.075, false, false);
+    addBox(bath, 0.018, 0.018, 0.08, matBlackMetal, 1.30, 1.15, BZ0 + 0.035, false, false);
+    addBox(bath, 0.018, 0.018, 0.08, matBlackMetal, 1.80, 1.15, BZ0 + 0.035, false, false);
+    addBox(bath, 0.38, 0.48, 0.035, new THREE.MeshStandardMaterial({ color: 0x9BB0A1, roughness: 0.95 }), 1.55, 0.93, BZ0 + 0.085, true, true);
 
     // =========================================================================
     // 7. SOUTH WALL — CARVED DARK WOOD ENTRANCE DOOR Nº 8 + SPLIT AC + SWITCHES
@@ -1360,10 +1461,10 @@
       },
       {
         id: "bano",
-        label: "Baño · Ducha de lluvia",
-        desc: "Cerramiento negro con vidrio traslúcido, ducha de lluvia negra y espejo retroiluminado.",
-        pos: new THREE.Vector3(1.10, 1.36, 1.30),
-        targetYaw: -1.62,
+        label: "Baño privado",
+        desc: "Lavabo con espejo retroiluminado, inodoro y ducha de lluvia negra con mampara de cristal.",
+        pos: new THREE.Vector3(0.70, 1.65, 1.25),
+        targetYaw: -Math.PI / 2,
         targetPitch: -0.06,
         view: "bathroom"
       },
@@ -1387,13 +1488,22 @@
       const out = [];
       for (let i = 0; i < HOTSPOTS.length; i++) {
         const hs = HOTSPOTS[i];
-        toPoint.subVectors(hs.pos, camera.position).normalize();
-        const inFront = camDir.dot(toPoint) > 0.42;
-        projVec.copy(hs.pos).project(camera);
+        const overview = maquetaMode;
+        const hp = overview && overviewPositions[hs.id] ? overviewPositions[hs.id] : hs.pos;
+        toPoint.subVectors(hp, camera.position).normalize();
+        const inFront = toPoint.dot(camDir) > 0.42;
+        projVec.copy(hp).project(camera);
         const sx = (projVec.x * 0.5 + 0.5) * lockedW;
         const sy = (-projVec.y * 0.5 + 0.5) * lockedH;
-        const onScreen = inFront && projVec.z < 1 && sx > 28 && sx < lockedW - 28 && sy > 58 && sy < lockedH - 58;
-        out.push({ id: hs.id, label: hs.label, desc: hs.desc, x: sx, y: sy, visible: onScreen });
+        let visible = inFront && projVec.z < 1 && sx > 28 && sx < lockedW - 28 && sy > 58 && sy < lockedH - 58;
+        if (viewTransition) visible = false;
+        else if (overview) {
+          if (hs.id === "aire") visible = false;
+        } else {
+          if (hs.overviewOnly) visible = false;
+          if (currentView === "bathroom" && hs.id === "bano") visible = false;
+        }
+        out.push({ id: hs.id, label: hs.label, desc: hs.desc, x: sx, y: sy, visible: visible, overview: overview, width: lockedW });
       }
       opts.onHotspots(out);
     }
@@ -1403,7 +1513,7 @@
     // =========================================================================
     const VIEWS = {
       center:   { pos: new THREE.Vector3(-0.22, 1.58, -0.05), yaw: 0.12,  pitch: -0.05 },
-      bathroom: { pos: new THREE.Vector3(0.14,  1.56,  1.22), yaw: -1.58, pitch: -0.06 }
+      bathroom: { pos: new THREE.Vector3(0.78,  1.55,  1.25), yaw: -Math.PI / 2, pitch: -0.20 }
     };
 
     let currentView = "center";
@@ -1429,6 +1539,313 @@
     let rafId = 0;
     let hasInteracted = false;
 
+    // =========================================================================
+    // DOLLHOUSE / MAQUETA VIEW
+    // =========================================================================
+    const reduceRoomMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const maquetaCenter = new THREE.Vector3(0, 0.45, 0.05);
+    const maquetaCamera = new THREE.PerspectiveCamera();
+    let maquetaMode = false;
+    let cutawayActive = false;
+    let viewTransition = null;
+    let savedInterior = null;
+    let orbitAzimuth = -0.72;
+    let orbitElevation = 0.98;
+    let orbitZoom = 1;
+    let orbitTargetAzimuth = orbitAzimuth;
+    let orbitTargetElevation = orbitElevation;
+    let orbitTargetZoom = 1;
+    let orbitDistance = 9;
+    const cutGroups = [];
+    const ceilingObjects = [];
+    const baseModel = new THREE.Mesh(
+      new THREE.BoxGeometry(W + 0.18, 0.16, D + 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x654A35, roughness: 0.72 })
+    );
+    baseModel.position.set(0, -0.09, 0.05);
+    baseModel.visible = false;
+    scene.add(baseModel);
+
+    (function prepareCutaway() {
+      const sides = {
+        west: [], east: [], north: [], south: [],
+        bathWest: [], bathNorth: [], bathEast: [], bathSouth: []
+      };
+      scene.children.forEach(function (obj) {
+        if (obj.userData.ceiling) ceilingObjects.push(obj);
+        else if (obj.userData.wallWindow) sides.north.push(obj);
+      });
+      sides.west.push(westWall, mirrorGroup, tvGroup, switchPlate);
+      sides.east.push(eastWall, paintGroup);
+      sides.north.push(northWallGroup);
+      sides.south.push(southWall, doorGroup, ac);
+      scene.children.forEach(function (obj) {
+        if (!obj.isMesh || obj === floorMesh || obj === baseModel) return;
+        if (obj.position.x < X_W + 0.03 && obj !== westWall) sides.west.push(obj);
+        else if (obj.position.z > Z_S - 0.03 && obj !== southWall && obj.position.x < 0.5) sides.south.push(obj);
+      });
+
+      bath.children.forEach(function (obj) {
+        if (obj === bathFloor || obj === shower || obj === vanity || obj === toilet || obj === paper) return;
+        const b = new THREE.Box3().setFromObject(obj);
+        const c = b.getCenter(new THREE.Vector3());
+        const size = b.getSize(new THREE.Vector3());
+        if (Math.abs(c.x - BX0) < 0.12 && size.x < 0.15) sides.bathWest.push(obj);
+        else if (Math.abs(c.z - BZ0) < 0.13 && size.z < 0.16 && c.y < 3) {
+          // Keep the towel rail; only cut the enclosure itself.
+          if (obj === northGlass || size.y > 1 || (obj.geometry && obj.geometry.type === "BoxGeometry" && size.x > BW - 0.1)) sides.bathNorth.push(obj);
+        }
+        else if (obj === bathEast || obj === showerBackEast) sides.bathEast.push(obj);
+        else if (obj === bathSouth || obj === showerBackSouth) sides.bathSouth.push(obj);
+      });
+
+      const normals = {
+        west: [-1, 0], east: [1, 0], north: [0, -1], south: [0, 1],
+        bathWest: [-1, 0], bathNorth: [0, -1], bathEast: [1, 0], bathSouth: [0, 1]
+      };
+      Object.keys(sides).forEach(function (key) {
+        const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), H + 2);
+        const meshes = [];
+        const cache = new Map();
+        const unique = Array.from(new Set(sides[key]));
+        unique.forEach(function (obj) {
+          obj.traverse(function (child) {
+            if (!child.isMesh || !child.material) return;
+            const original = child.material;
+            function clipped(mat) {
+              if (!cache.has(mat)) {
+                const m = mat.clone();
+                m.clippingPlanes = [plane];
+                m.clipShadows = true;
+                if (!m.transparent) m.side = THREE.DoubleSide;
+                cache.set(mat, m);
+              }
+              return cache.get(mat);
+            }
+            const cut = Array.isArray(original) ? original.map(clipped) : clipped(original);
+            meshes.push({ child: child, original: original, cut: cut, castShadow: child.castShadow });
+          });
+        });
+        cutGroups.push({
+          key: key, plane: plane, meshes: meshes,
+          nx: normals[key][0], nz: normals[key][1],
+          height: H + 2, bathroom: key.indexOf("bath") === 0
+        });
+      });
+      renderer.localClippingEnabled = true;
+    })();
+
+    const overviewExtras = [
+      { id: "puerta-maqueta", label: "Puerta de entrada", desc: "Puerta de madera tallada nº 8, con aire acondicionado encima.",
+        pos: new THREE.Vector3(-0.34, 1.0, Z_S - 0.15), view: "center", overviewOnly: true },
+      { id: "ventanas-maqueta", label: "Ventanas", desc: "Dos ventanas con cortinas y rejas que dan al patio.",
+        pos: new THREE.Vector3(-0.08, 1.4, Z_N + 0.15), view: "center", overviewOnly: true }
+    ];
+    HOTSPOTS.push.apply(HOTSPOTS, overviewExtras);
+    const overviewPositions = {
+      escritorio: new THREE.Vector3(-1.65, 1.25, -1.30),
+      litera: new THREE.Vector3(-1.72, 2.05, 1.15),
+      cama: new THREE.Vector3(1.20, 0.95, -1.15),
+      bano: new THREE.Vector3(1.48, 1.35, 1.65),
+      aire: new THREE.Vector3(-0.28, 2.35, Z_S - 0.11)
+    };
+
+    function setCutaway(on) {
+      if (cutawayActive === on) return;
+      cutawayActive = on;
+      cutGroups.forEach(function (g) {
+        g.height = H + 2;
+        g.plane.constant = g.height;
+        g.meshes.forEach(function (m) {
+          m.child.material = on ? m.cut : m.original;
+          m.child.castShadow = on ? false : m.castShadow;
+        });
+      });
+      ceilingObjects.forEach(function (o) { o.visible = !on; });
+      fanGroup.visible = !on;
+      ceilMesh.visible = !on;
+      skyBackdrop.visible = !on;
+      neighborWall.visible = !on;
+      baseModel.visible = on;
+    }
+
+    function fitDistance() {
+      const fov = isMobile ? 58 : 46;
+      const aspect = Math.max(0.3, lockedW / Math.max(1, lockedH));
+      const vfov = fov * Math.PI / 180;
+      const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+      // Use the visible limiting angle, with a little margin around the model.
+      const vertical = 3.05 / Math.sin(vfov / 2);
+      const horizontal = (aspect < 1 ? 3.10 : 3.75) / Math.sin(hfov / 2);
+      return Math.max(vertical, horizontal) * (aspect < 1 ? 1.13 : 1.10);
+    }
+
+    function orbitPosition(out, overrideZoom) {
+      orbitDistance = fitDistance() * (overrideZoom == null ? orbitZoom : overrideZoom);
+      const ce = Math.cos(orbitElevation);
+      out.set(
+        maquetaCenter.x + Math.sin(orbitAzimuth) * ce * orbitDistance,
+        maquetaCenter.y + Math.sin(orbitElevation) * orbitDistance,
+        maquetaCenter.z + Math.cos(orbitAzimuth) * ce * orbitDistance
+      );
+      return out;
+    }
+
+    function orbitQuaternion(out) {
+      maquetaCamera.position.copy(camPos);
+      maquetaCamera.up.set(0, 1, 0);
+      maquetaCamera.lookAt(maquetaCenter);
+      return out.copy(maquetaCamera.quaternion);
+    }
+
+    const finalPosition = new THREE.Vector3();
+    const finalQuaternion = new THREE.Quaternion();
+    const renderQuaternion = new THREE.Quaternion();
+
+    function updateCutaway() {
+      if (!cutawayActive) return;
+      const amount = viewTransition
+        ? (viewTransition.toMaqueta ? smoothstep(0, 0.65, viewTransition.eased) : 1 - smoothstep(0.35, 1, viewTransition.eased))
+        : 1;
+      cutGroups.forEach(function (g) {
+        const facing = g.nx * Math.sin(orbitAzimuth) + g.nz * Math.cos(orbitAzimuth);
+        const front = smoothstep(-0.15, 0.35, facing);
+        let desired;
+        if (g.bathroom) desired = lerp(g.key === "bathEast" || g.key === "bathSouth" ? 1.65 : 1.15, 0.48, front);
+        else desired = lerp(2.35, 0.72, front);
+        g.height = lerp(H + 0.5, desired, amount);
+        g.plane.constant = g.height;
+      });
+    }
+
+    function beginViewTransition(toMaqueta, immediate) {
+      renderNow(true);
+      const fromPos = camera.position.clone();
+      const fromQuat = camera.quaternion.clone();
+      const fromFov = currentFov;
+      viewTransition = {
+        toMaqueta: toMaqueta,
+        start: performance.now(),
+        duration: 1250,
+        eased: 0,
+        started: false,
+        fromPos: fromPos,
+        fromQuat: fromQuat,
+        fromFov: fromFov
+      };
+      renderQuaternion.copy(fromQuat);
+      viewTransition.started = true;
+      autoGliding = false;
+      velYaw = velPitch = 0;
+      activePointers.clear();
+      isDragging = false;
+      canvas.classList.remove("is-dragging");
+      if (toMaqueta) setCutaway(true);
+      if (immediate || reduceRoomMotion) {
+        updateViewTransition(performance.now(), true);
+      }
+      needsRender = true;
+      kickLoop();
+    }
+
+    function firstPersonQuaternion(out) {
+      camEuler.set(pitch, yaw, 0, "YXZ");
+      return out.setFromEuler(camEuler);
+    }
+
+    function updateViewTransition(now, finish) {
+      const t = viewTransition;
+      if (!t) return false;
+      const u = finish ? 1 : clamp((now - t.start) / t.duration, 0, 1);
+      const e = u * u * (3 - 2 * u);
+      t.eased = e;
+      let fov;
+      if (t.toMaqueta) {
+        orbitPosition(finalPosition);
+        maquetaCamera.position.copy(finalPosition);
+        maquetaCamera.up.set(0, 1, 0);
+        maquetaCamera.lookAt(maquetaCenter);
+        finalQuaternion.copy(maquetaCamera.quaternion);
+        fov = isMobile ? 58 : 46;
+      } else {
+        finalPosition.copy(targetPos);
+        firstPersonQuaternion(finalQuaternion);
+        fov = savedInterior ? savedInterior.fov : defaultFov;
+      }
+      camPos.lerpVectors(t.fromPos, finalPosition, e);
+      renderQuaternion.copy(t.fromQuat).slerp(finalQuaternion, e);
+      t.started = true;
+      currentFov = targetFov = lerp(t.fromFov, fov, e);
+      if (u >= 1) {
+        viewTransition = null;
+        if (!t.toMaqueta) {
+          setCutaway(false);
+          savedInterior = null;
+        }
+        needsRender = true;
+        return true;
+      }
+      return true;
+    }
+
+    function enterMaqueta(immediate) {
+      if (maquetaMode) return;
+      const previousView = currentView;
+      camera.updateMatrixWorld();
+      savedInterior = {
+        view: previousView === "bathroom" ? "bathroom" : "center",
+        pos: (autoGliding ? targetPos : camPos).clone(),
+        yaw: autoGliding ? targetYaw : yaw,
+        pitch: autoGliding ? targetPitch : pitch,
+        fov: targetFov
+      };
+      maquetaMode = true;
+      currentView = "maqueta";
+      orbitAzimuth = orbitTargetAzimuth = -0.72;
+      orbitElevation = orbitTargetElevation = 0.98;
+      orbitZoom = orbitTargetZoom = 1;
+      camera.far = 80;
+      camera.updateProjectionMatrix();
+      beginViewTransition(true, immediate);
+      if (typeof opts.onViewChange === "function") opts.onViewChange("maqueta");
+      if (immediate || reduceRoomMotion) renderNow();
+    }
+
+    function leaveMaqueta(destination, immediate) {
+      if (!maquetaMode) return;
+      const saved = savedInterior || {
+        view: "center", pos: VIEWS.center.pos.clone(),
+        yaw: VIEWS.center.yaw, pitch: VIEWS.center.pitch, fov: defaultFov
+      };
+      maquetaMode = false;
+      if (destination) {
+        const v = VIEWS[destination] || VIEWS.center;
+        currentView = destination === "bathroom" ? "bathroom" : "center";
+        targetPos.copy(v.pos);
+        yaw = targetYaw = v.yaw;
+        pitch = targetPitch = v.pitch;
+        saved.fov = defaultFov;
+        savedInterior = saved;
+      } else {
+        currentView = saved.view;
+        targetPos.copy(saved.pos);
+        yaw = targetYaw = saved.yaw;
+        pitch = targetPitch = saved.pitch;
+      }
+      beginViewTransition(false, immediate);
+      if (typeof opts.onViewChange === "function") opts.onViewChange(currentView);
+      if (immediate || reduceRoomMotion) renderNow();
+    }
+
+    function resetMaqueta() {
+      viewTransition = null;
+      maquetaMode = false;
+      savedInterior = null;
+      setCutaway(false);
+      currentFov = targetFov = defaultFov;
+    }
+
+
     // Pointer / touch tracking (supports single-finger drag + two-finger pinch zoom)
     const activePointers = new Map();
     let isDragging = false;
@@ -1444,6 +1861,7 @@
 
     function onPointerDown(e) {
       if (!active) return;
+      if (viewTransition) return;
       if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1473,8 +1891,12 @@
         const pts = Array.from(activePointers.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (lastPinchDist > 0) {
-          const delta = (lastPinchDist - dist) * 0.08;
-          targetFov = clamp(targetFov + delta, MIN_FOV, MAX_FOV);
+          if (maquetaMode) {
+            if (dist > 0) orbitTargetZoom = clamp(orbitTargetZoom * lastPinchDist / dist, 0.58, 1.35);
+          } else {
+            const delta = (lastPinchDist - dist) * 0.08;
+            targetFov = clamp(targetFov + delta, MIN_FOV, MAX_FOV);
+          }
           needsRender = true;
         }
         lastPinchDist = dist;
@@ -1490,6 +1912,14 @@
       lastY = e.clientY;
 
       if (Math.abs(dx) + Math.abs(dy) > 1.5) notifyFirstDrag();
+
+      if (maquetaMode) {
+        orbitTargetAzimuth -= dx * 0.0065;
+        orbitTargetElevation = clamp(orbitTargetElevation + dy * 0.0045, 0.48, 1.43);
+        needsRender = true;
+        kickLoop();
+        return;
+      }
 
       // Natural 1:1 drag-to-look sensitivity scaled to current FOV
       const sens = (currentFov / 62) * (isMobile ? 0.0048 : 0.0036);
@@ -1528,6 +1958,15 @@
       if (!active) return;
       // Only zoom when ctrl/meta or horizontal/small wheel, or zoom inside room cleanly
       e.preventDefault();
+      if (viewTransition) return;
+      if (maquetaMode) {
+        const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+        orbitTargetZoom = clamp(orbitTargetZoom * Math.exp(dy * 0.0012), 0.58, 1.35);
+        notifyFirstDrag();
+        needsRender = true;
+        kickLoop();
+        return;
+      }
       targetFov = clamp(targetFov + e.deltaY * 0.025, MIN_FOV, MAX_FOV);
       notifyFirstDrag();
       needsRender = true;
@@ -1539,17 +1978,30 @@
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerUp);
     canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("touchmove", function (e) {
+      if (active && e.cancelable) e.preventDefault();
+    }, { passive: false });
 
     // Apply camera orientation cleanly (YXZ Euler: yaw around world Y, pitch around local X)
     const camEuler = new THREE.Euler(0, 0, 0, "YXZ");
-    function renderNow() {
+    function renderNow(skipDraw) {
+      if (maquetaMode && !viewTransition) orbitPosition(camPos);
       camera.position.copy(camPos);
-      camEuler.set(pitch, yaw, 0, "YXZ");
-      camera.quaternion.setFromEuler(camEuler);
+      if (viewTransition && viewTransition.started) {
+        camera.quaternion.copy(renderQuaternion);
+      } else if (maquetaMode && !viewTransition) {
+        orbitQuaternion(camera.quaternion);
+      } else {
+        camEuler.set(pitch, yaw, 0, "YXZ");
+        camera.quaternion.setFromEuler(camEuler);
+      }
       if (Math.abs(camera.fov - currentFov) > 0.01) {
         camera.fov = currentFov;
         camera.updateProjectionMatrix();
       }
+      updateCutaway();
+      camera.updateMatrixWorld();
+      if (skipDraw === true) return;
       renderer.render(scene, camera);
       projectHotspots();
     }
@@ -1560,7 +2012,26 @@
 
       let moving = false;
 
-      if (autoGliding) {
+      if (viewTransition) {
+        updateViewTransition(performance.now(), false);
+        moving = !!viewTransition;
+      } else if (maquetaMode) {
+        const da = orbitTargetAzimuth - orbitAzimuth;
+        const de = orbitTargetElevation - orbitElevation;
+        const dz = orbitTargetZoom - orbitZoom;
+        if (Math.abs(da) + Math.abs(de) + Math.abs(dz) > 0.0005) {
+          const k = reduceRoomMotion ? 1 : 0.22;
+          orbitAzimuth += da * k;
+          orbitElevation += de * k;
+          orbitZoom += dz * k;
+          moving = true;
+        } else if (da || de || dz) {
+          orbitAzimuth = orbitTargetAzimuth;
+          orbitElevation = orbitTargetElevation;
+          orbitZoom = orbitTargetZoom;
+          needsRender = true;
+        }
+      } else if (autoGliding) {
         const dPos = camPos.distanceTo(targetPos);
         const dYaw = shortestAngleDiff(yaw, targetYaw);
         const dPitch = targetPitch - pitch;
@@ -1634,6 +2105,11 @@
     // Public API
     function setActive(flag) {
       active = !!flag;
+      if (!active) {
+        activePointers.clear();
+        isDragging = false;
+        canvas.classList.remove("is-dragging");
+      }
       if (active) {
         resize();
         needsRender = true;
@@ -1646,6 +2122,16 @@
     }
 
     function setView(mode, immediate) {
+      if (maquetaMode && !immediate) {
+        leaveMaqueta(mode === "bathroom" ? "bathroom" : "center", false);
+        return;
+      }
+      if (viewTransition || maquetaMode || cutawayActive) {
+        resetMaqueta();
+        if (!immediate) {
+          // Continue from the current position if an entry/exit transition was interrupted.
+        }
+      }
       const v = VIEWS[mode] || VIEWS.center;
       currentView = mode === "bathroom" ? "bathroom" : "center";
       targetPos.copy(v.pos);
@@ -1671,6 +2157,8 @@
     function lookAtHotspot(id) {
       const hs = HOTSPOTS.find(function (h) { return h.id === id; });
       if (!hs) return null;
+      // In the dollhouse view, labels explain the furniture without moving the camera.
+      if (maquetaMode) return hs;
       const v = VIEWS[hs.view] || VIEWS.center;
       currentView = hs.view;
       targetPos.copy(v.pos);
@@ -1686,6 +2174,13 @@
     }
 
     function setOrientation(newYaw, newPitch, newFov, viewMode) {
+      if (maquetaMode || viewTransition || cutawayActive) {
+        const previous = savedInterior ? savedInterior.view : "center";
+        resetMaqueta();
+        currentView = viewMode || previous;
+        camPos.copy(VIEWS[currentView].pos);
+        targetPos.copy(camPos);
+      }
       if (viewMode && VIEWS[viewMode]) {
         currentView = viewMode;
         camPos.copy(VIEWS[viewMode].pos);
@@ -1713,6 +2208,10 @@
       renderNow: renderNow,
       setActive: setActive,
       setView: setView,
+      setMaqueta: function (on, immediate) {
+        if (on) enterMaqueta(!!immediate);
+        else leaveMaqueta(null, !!immediate);
+      },
       lookAtHotspot: lookAtHotspot,
       setOrientation: setOrientation,
       resize: resize,
@@ -1721,6 +2220,10 @@
           ready: ready,
           active: active,
           view: currentView,
+          transitioning: !!viewTransition,
+          ceilingVisible: ceilMesh.visible,
+          camera: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+          orbit: { azimuth: orbitAzimuth, elevation: orbitElevation, zoom: orbitZoom },
           yaw: yaw,
           pitch: pitch,
           fov: currentFov,

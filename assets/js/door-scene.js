@@ -369,6 +369,16 @@
       tagMat.needsUpdate = true;
       signsReady = true;
       renderAt(currentProgress < 0 ? 0 : currentProgress, true);
+      // Safari may need a second upload before transparent sign textures appear.
+      [100, 450].forEach(function (delay) {
+        setTimeout(function () {
+          signMat.map.needsUpdate = true;
+          tagMat.map.needsUpdate = true;
+          if (currentProgress === 0 && canvasEl.closest(".door-canvas-layer").style.visibility !== "hidden") {
+            renderAt(0, true);
+          }
+        }, delay);
+      });
     }
     if (document.fonts && document.fonts.load) {
       document.fonts.load("100px 'Pacifico'").then(paintSigns, paintSigns);
@@ -488,6 +498,99 @@
     bollard.position.set(-1.75, G, 1.55);
     root.add(bollard);
 
+// Static warm interior light seen through the closed glass doors.
+    // Fades away while the doors open; no additional lights or idle render loop.
+    const glowCanvas = canvas(128, 256);
+    const glowCtx = glowCanvas.getContext("2d");
+    const warm = glowCtx.createRadialGradient(64, 120, 4, 64, 128, 150);
+    warm.addColorStop(0, "rgba(255, 239, 195, 1)");
+    warm.addColorStop(0.45, "rgba(255, 199, 119, 0.94)");
+    warm.addColorStop(1, "rgba(222, 145, 65, 0.86)");
+    glowCtx.fillStyle = warm;
+    glowCtx.fillRect(0, 0, 128, 256);
+    const glowTex = new THREE.CanvasTexture(glowCanvas);
+    if (THREE.sRGBEncoding) glowTex.encoding = THREE.sRGBEncoding;
+    const glowMat = new THREE.MeshBasicMaterial({
+      map: glowTex, transparent: true, opacity: 0.82,
+      depthWrite: false, side: THREE.DoubleSide
+    });
+    const glowPanes = [leftDoor, rightDoor].map(function (pivot) {
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(leafW - 0.14, doorH - 0.14), glowMat);
+      pane.position.z = -0.025;
+      pivot.children[0].add(pane);
+      return pane;
+    });
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let anchorListener = null;
+
+    function projectPoint(x, y, z) {
+      const q = root.localToWorld(new THREE.Vector3(x, y, z)).project(camera);
+      return { x: (q.x * 0.5 + 0.5) * lockedW, y: (-q.y * 0.5 + 0.5) * lockedH };
+    }
+
+    function getDoorAnchor() {
+      camera.updateMatrixWorld();
+      scene.updateMatrixWorld();
+      const y = G + doorH * 0.43;
+      const center = projectPoint(0, y, doorZ);
+      const top = projectPoint(0, doorTop, doorZ);
+      const bottom = projectPoint(0, G, doorZ);
+      const left = projectPoint(leftEdge, y, doorZ);
+      const right = projectPoint(rightEdge, y, doorZ);
+
+      function screenBounds(obj) {
+        const v = new THREE.Box3().setFromObject(obj);
+        const xs = [], ys = [];
+        [v.min.x, v.max.x].forEach(function (x) {
+          [v.min.y, v.max.y].forEach(function (yy) {
+            [v.min.z, v.max.z].forEach(function (z) {
+              const q = new THREE.Vector3(x, yy, z).project(camera);
+              xs.push((q.x * 0.5 + 0.5) * lockedW);
+              ys.push((-q.y * 0.5 + 0.5) * lockedH);
+            });
+          });
+        });
+        return { left: Math.min.apply(null, xs), right: Math.max.apply(null, xs),
+                 top: Math.min.apply(null, ys), bottom: Math.max.apply(null, ys) };
+      }
+      return {
+        x: center.x, y: center.y, width: lockedW, height: lockedH,
+        door: { left: left.x, right: right.x, top: top.y, bottom: bottom.y },
+        signs: [screenBounds(sign), screenBounds(tag)]
+      };
+    }
+
+    function hitTestDoor(clientX, clientY) {
+      if (currentProgress > 0.0005) return false;
+      const rect = canvasEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      pointerNdc.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      camera.updateMatrixWorld();
+      scene.updateMatrixWorld();
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(root.children, true);
+      for (let i = 0; i < hits.length; i++) {
+        const obj = hits[i].object;
+        if (obj === sign || obj === tag) continue;
+        let visible = true;
+        for (let p = obj; p; p = p.parent) {
+          if (!p.visible) { visible = false; break; }
+        }
+        if (!visible) continue;
+        for (let p = obj; p; p = p.parent) {
+          if (p === leftDoor || p === rightDoor) return true;
+        }
+        return false;
+      }
+      return false;
+    }
+
+
     let currentProgress = -1;
     let portrait = false;
     let lockedW = 0;
@@ -535,6 +638,8 @@
       const maxA = Math.PI * 0.52;
       leftDoor.rotation.y = -open * maxA;
       rightDoor.rotation.y = open * maxA;
+      glowMat.opacity = 0.82 * (1 - smoothstep(0, 0.48, p));
+      glowPanes.forEach(function (pane) { pane.visible = glowMat.opacity > 0.001; });
 
       // camera: establishing view -> approach -> pass through the doorway
       const walk = smoothstep(0.2, 1.0, p);
@@ -565,10 +670,18 @@
         }
       }
       renderer.render(scene, camera);
+      if (p === 0 && anchorListener) anchorListener(getDoorAnchor());
     }
     renderAt(0, true);
 
-    return { renderAt: renderAt, resize: resize, signsReady: function () { return signsReady; } };
+    return {
+      renderAt: renderAt, resize: resize, signsReady: function () { return signsReady; },
+      getDoorAnchor: getDoorAnchor, hitTestDoor: hitTestDoor,
+      onDoorAnchor: function (fn) {
+        anchorListener = fn;
+        if (currentProgress === 0 && fn) fn(getDoorAnchor());
+      }
+    };
   }
 
   window.initSevillaDoorScene = initDoorScene;
