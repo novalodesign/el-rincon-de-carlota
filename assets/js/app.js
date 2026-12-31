@@ -80,7 +80,7 @@
     if (roomScriptPromise) return roomScriptPromise;
     roomScriptPromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "./assets/js/room-scene.js?v=20261230e";
+      s.src = "./assets/js/room-scene.js?v=20261230f";
       s.async = true;
       s.onload = () => resolve();
       s.onerror = (e) => reject(e);
@@ -425,26 +425,120 @@
     const bw = enterBtn.offsetWidth;
     const bh = enterBtn.offsetHeight;
     if (!bw || !bh) return;
-    let x = a.x, y = a.y;
-    const ripple = Math.min(12, bw * 0.12);
-    const pointer = enterBtn.querySelector(".door-enter__pointer");
-    const pointerExtra = (pointer ? pointer.offsetHeight : 0) + 12;
+    const frame = a.frame || a.door;
+    const origin = stage.getBoundingClientRect();
+    let margin = 8;
+    let gap = 14; // includes the small notch pointing toward the door
 
-    // Keep the badge and its arrow off both painted signs.
-    a.signs.forEach((sg) => {
-      const horizontal = x + bw / 2 + ripple > sg.left && x - bw / 2 - ripple < sg.right;
-      const vertical = y + bh / 2 + pointerExtra > sg.top && y - bh / 2 - ripple < sg.bottom;
-      if (horizontal && vertical) y = sg.bottom + bh / 2 + ripple + 4;
+    function screenRect(el) {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      if (!r.width || !r.height || cs.display === "none" || cs.visibility === "hidden") return null;
+      return { left: r.left - origin.left, right: r.right - origin.left,
+               top: r.top - origin.top, bottom: r.bottom - origin.top };
+    }
+    function overlaps(r, o, pad) {
+      return !!o && r.right + pad > o.left && r.left - pad < o.right &&
+             r.bottom + pad > o.top && r.top - pad < o.bottom;
+    }
+
+    const facade = a.signs.concat([a.plaque, a.window, a.number, frame]);
+    const editorialRects = [];
+    const editorial = document.querySelector(".hero-intro-content");
+    if (editorial) {
+      if (window.matchMedia("(min-width: 900px) and (min-aspect-ratio: 4/5)").matches) {
+        editorialRects.push(screenRect(editorial));
+      } else {
+        Array.from(editorial.children).forEach((el) => editorialRects.push(screenRect(el)));
+      }
+    }
+    const controls = [
+      screenRect(document.getElementById("site-header")),
+      screenRect(document.querySelector(".mobile-sticky-bar")),
+      screenRect(document.querySelector(".stage-top-badge"))
+    ];
+
+    // Prefer the clear left-hand wall on desktop and the right-hand side on portrait screens.
+    const sides = a.width / a.height < 0.8 ? ["right", "left"] : ["left", "right"];
+    let best = null;
+    // On short or narrow screens, use tighter spacing before considering the editorial text.
+    const passes = [
+      { margin: 8, gap: 14, pad: 4, editorial: true },
+      { margin: 8, gap: 10, pad: 2, editorial: true },
+      { margin: 8, gap: 10, pad: 1, editorial: false }
+    ];
+    passes.forEach((pass) => {
+      if (best) return;
+      margin = pass.margin;
+      gap = pass.gap;
+      const pad = pass.pad;
+      const obstacles = facade.concat(controls, pass.editorial ? editorialRects : []);
+      sides.forEach((side, sideIndex) => {
+        const left = side === "left" ? frame.left - gap - bw : frame.right + gap;
+        if (left < margin || left + bw > a.width - margin) return;
+        const preferred = a.y;
+        const minCy = Math.max(margin + bh / 2, frame.top + bh / 2);
+        const maxCy = Math.min(a.height - margin - bh / 2, frame.bottom + bh / 4);
+        if (maxCy < minCy) return;
+        const candidates = [preferred, minCy, maxCy];
+        obstacles.forEach((o) => {
+          if (!o) return;
+          candidates.push(o.bottom + pad + 0.6 + bh / 2, o.top - pad - 0.6 - bh / 2);
+        });
+        (a.minor || []).forEach((o) => {
+          candidates.push(o.bottom + 4 + bh / 2, o.top - 4 - bh / 2);
+        });
+        for (let cy = minCy; cy <= maxCy; cy += 4) candidates.push(cy);
+        candidates.forEach((cy) => {
+          if (cy < minCy || cy > maxCy) return;
+          const top = Math.round(cy - bh / 2);
+          const r = { left: left, right: left + bw, top: top, bottom: top + bh };
+          const withNotch = { left: r.left - (side === "right" ? 7 : 0),
+                              right: r.right + (side === "left" ? 7 : 0),
+                              top: r.top, bottom: r.bottom };
+          if (obstacles.some((o) => overlaps(withNotch, o, pad))) return;
+          let score = Math.abs(cy - preferred) + sideIndex * a.height;
+          // The small utility hatch and bollard are secondary: keep beside the doorway first.
+          (a.minor || []).forEach((o) => {
+            if (overlaps(withNotch, o, 3)) score += 12;
+          });
+          if (!pass.editorial) {
+            editorialRects.forEach((o) => {
+              if (!o) return;
+              const w = Math.max(0, Math.min(r.right, o.right) - Math.max(r.left, o.left));
+              const h = Math.max(0, Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top));
+              score += w * h / Math.max(1, bw) * 4;
+            });
+          }
+          if (!best || score < best.score) best = { left: left, top: r.top, side: side, score: score };
+        });
+      });
     });
-    x = Math.max(bw / 2 + 6, Math.min(a.width - bw / 2 - 6, x));
-    y = Math.max(bh / 2 + 6, Math.min(a.height - bh / 2 - pointerExtra - 6, y));
 
-    const tr = "translate3d(" + Math.round(x) + "px," + Math.round(y) + "px,0) translate(-50%,-50%)";
+    if (!best) {
+      // Extremely narrow screens: use the side with more room, still outside the doorway.
+      const rightSpace = a.width - frame.right;
+      const side = rightSpace >= frame.left ? "right" : "left";
+      const left = side === "right" ? frame.right + gap : frame.left - gap - bw;
+      best = {
+        left: Math.max(margin, Math.min(a.width - bw - margin, left)),
+        top: Math.max(margin, Math.min(a.height - bh - margin, frame.bottom + 8)),
+        side: side
+      };
+      enterBtn.dataset.placement = "fallback";
+    } else {
+      if (enterBtn.dataset.placement !== "beside") enterBtn.dataset.placement = "beside";
+    }
+    if (enterBtn.dataset.side !== best.side) enterBtn.dataset.side = best.side;
+    const x = best.side === "left" ? Math.floor(best.left) : Math.ceil(best.left);
+    const y = Math.round(best.top);
+    const tr = "translate3d(" + x + "px," + y + "px,0)";
     if (tr !== lastDoorTransform) {
       enterBtn.style.transform = tr;
       lastDoorTransform = tr;
     }
-    enterBtn.classList.add("is-placed");
+    if (!enterBtn.classList.contains("is-placed")) enterBtn.classList.add("is-placed");
   }
 
   if (enterBtn) enterBtn.addEventListener("click", (e) => {

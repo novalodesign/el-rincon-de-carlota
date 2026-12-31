@@ -392,7 +392,7 @@
     root.add(plaque);
 
     // small utility hatch on the zócalo
-    box(0.62, 0.46, 0.03, new THREE.MeshStandardMaterial({ color: 0xCFC8BC, roughness: 0.7 }), rightEdge + 1.25, G + 0.62, 0.06);
+    const hatch = box(0.62, 0.46, 0.03, new THREE.MeshStandardMaterial({ color: 0xCFC8BC, roughness: 0.7 }), rightEdge + 1.25, G + 0.62, 0.06);
 
     // ---- Window to the right with tile frame + ornate iron grille ----
     const winX = rightEdge + 2.75, winW = 1.45, winH = 2.05;
@@ -555,10 +555,34 @@
         return { left: Math.min.apply(null, xs), right: Math.max.apply(null, xs),
                  top: Math.min.apply(null, ys), bottom: Math.max.apply(null, ys) };
       }
+      function localBounds(x0, x1, y0, y1, z0, z1) {
+        const xs = [], ys = [];
+        [x0, x1].forEach(function (x) {
+          [y0, y1].forEach(function (yy) {
+            [z0, z1].forEach(function (z) {
+              const q = projectPoint(x, yy, z);
+              xs.push(q.x); ys.push(q.y);
+            });
+          });
+        });
+        return { left: Math.min.apply(null, xs), right: Math.max.apply(null, xs),
+                 top: Math.min.apply(null, ys), bottom: Math.max.apply(null, ys) };
+      }
+      const frame = localBounds(leftEdge - jambW - 0.1, rightEdge + jambW + 0.1,
+                                G, doorTop + 0.3, 0, 0.16);
+      // Keep the lower threshold clear as well.
+      frame.left = Math.min(frame.left, localBounds(-doorW / 2 - 0.25, doorW / 2 + 0.25, G, G + 0.08, -0.175, 0.575).left);
+      frame.right = Math.max(frame.right, localBounds(-doorW / 2 - 0.25, doorW / 2 + 0.25, G, G + 0.08, -0.175, 0.575).right);
+      const windowOuter = winW / 2 + tf + 0.06;
       return {
         x: center.x, y: center.y, width: lockedW, height: lockedH,
         door: { left: left.x, right: right.x, top: top.y, bottom: bottom.y },
-        signs: [screenBounds(sign), screenBounds(tag)]
+        frame: frame,
+        signs: [screenBounds(sign), screenBounds(tag)],
+        plaque: screenBounds(plaque),
+        window: localBounds(winX - windowOuter, winX + windowOuter, winBottom - 0.1, winBottom + winH + tf, 0, 0.14),
+        number: screenBounds(num),
+        minor: [screenBounds(hatch), screenBounds(bollard)]
       };
     }
 
