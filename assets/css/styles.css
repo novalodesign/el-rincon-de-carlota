@@ -301,48 +301,117 @@ button {
 }
 
 /* Mobile Drawer */
+.menu-toggle {
+  flex: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.menu-toggle svg { pointer-events: none; }
 .mobile-drawer {
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: var(--madera);
+  background: rgba(20, 14, 10, 0.62);
   color: var(--cal);
-  padding: 24px var(--gutter) 40px;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
+  cursor: pointer;
+  touch-action: none;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transform: translateY(-12px);
-  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  transition: opacity 0.25s var(--ease-out), visibility 0s linear 0.25s;
 }
 .mobile-drawer.is-open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
-  transform: translateY(0);
+  transition: opacity 0.25s var(--ease-out), visibility 0s;
 }
+.mobile-drawer__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.mobile-drawer__panel {
+  position: relative;
+  cursor: default;
+  width: min(390px, calc(100% - 52px));
+  height: 100%;
+  background: var(--madera);
+  border-left: 1px solid rgba(205, 176, 120, 0.3);
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.25);
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 22px calc(28px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  transform: translateX(100%);
+  transition: transform 0.28s var(--ease-out);
+}
+.mobile-drawer.is-open .mobile-drawer__panel { transform: translateX(0); }
 .mobile-drawer__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  flex: none;
 }
 .mobile-drawer__nav {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
+  flex: none;
 }
 .mobile-drawer__nav a {
   font-family: var(--font-serif);
-  font-size: 2.1rem;
+  font-size: clamp(1.65rem, 7vw, 2.1rem);
   font-weight: 500;
   line-height: 1.15;
   border-bottom: 1px solid rgba(247, 243, 236, 0.1);
-  padding-bottom: 12px;
+  padding: 5px 0 10px;
+  touch-action: manipulation;
 }
 .mobile-drawer__footer {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  flex: none;
+}
+.mobile-drawer :focus-visible,
+.menu-toggle:focus-visible {
+  outline: 2px solid #E0C48F;
+  outline-offset: 3px;
+}
+.menu-scroll-target:focus { outline: none; }
+html.menu-scroll-locked,
+body.menu-scroll-locked {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+body.menu-scroll-locked {
+  position: fixed;
+  width: 100%;
+}
+@media (max-height: 500px) {
+  .mobile-drawer__panel {
+    justify-content: flex-start;
+    padding-block: 14px;
+    gap: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-drawer,
+  .mobile-drawer.is-open,
+  .mobile-drawer__panel { transition: none; }
 }
 
 @media (min-width: 960px) {
@@ -2525,8 +2594,7 @@ button {
 
 
 /* ==========================================================================
-   ENTRAR — discreet label beside the 3D glass entrance
-   Uses the same .btn.btn--albero pill as the WhatsApp buttons.
+   ENTRAR — hotel plaque beside the 3D glass entrance
    Positioning happens only when the resting façade changes.
    ========================================================================== */
 #hero-enter-btn.door-enter {
@@ -2534,14 +2602,29 @@ button {
   left: 0;
   top: 0;
   z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
   width: max-content;
   height: auto;
+  min-height: 44px;
   margin: 0;
-  border: 0;
-  font-family: var(--font-sans, system-ui, sans-serif);
-  line-height: 1.6;
+  padding: 0 17px;
+  border: 1px solid #CDB078;
+  border-radius: 4px;
+  background: rgba(42, 29, 22, 0.85);
+  color: #FFF4DF;
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+  font-style: normal;
+  letter-spacing: 0.015em;
+  line-height: 1;
   white-space: nowrap;
-  box-shadow: none;
+  text-shadow: none;
+  box-shadow: 0 3px 8px rgba(35, 23, 15, 0.20);
+  cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
@@ -2557,40 +2640,30 @@ button {
   transition: opacity 0.2s ease, background-color var(--dur-fast) var(--ease-out);
 }
 #hero-enter-btn.door-enter[hidden] { display: none !important; }
-#hero-enter-btn .door-enter__icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-#hero-enter-btn.door-enter::after {
+#hero-enter-btn::before {
   content: "";
   position: absolute;
-  top: 50%;
-  width: 0;
-  height: 0;
-  margin-top: -5px;
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
+  inset: 3px;
+  border: 1px solid rgba(205, 176, 120, 0.45);
+  border-radius: 2px;
   pointer-events: none;
 }
-#hero-enter-btn.door-enter[data-side="left"]::after {
-  right: -6px;
-  border-left: 6px solid var(--albero);
+#hero-enter-btn .door-enter__icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: #E0C48F;
 }
-#hero-enter-btn.door-enter[data-side="right"]::after {
-  left: -6px;
-  border-right: 6px solid var(--albero);
+#hero-enter-btn .door-enter__label {
+  color: inherit;
+  letter-spacing: 0.025em;
 }
 @media (hover: hover) and (pointer: fine) {
-  #hero-enter-btn.door-enter:hover { box-shadow: none; }
-  #hero-enter-btn.door-enter[data-side="left"]:hover::after { border-left-color: var(--albero-light); }
-  #hero-enter-btn.door-enter[data-side="right"]:hover::after { border-right-color: var(--albero-light); }
+  #hero-enter-btn.door-enter:hover { background: rgba(59, 41, 30, 0.92); }
 }
-#hero-enter-btn.door-enter:active { background: var(--albero-light); }
-#hero-enter-btn.door-enter[data-side="left"]:active::after { border-left-color: var(--albero-light); }
-#hero-enter-btn.door-enter[data-side="right"]:active::after { border-right-color: var(--albero-light); }
+#hero-enter-btn.door-enter:active { background: rgba(59, 41, 30, 0.92); }
 #hero-enter-btn.door-enter:focus-visible {
-  outline: 2px solid var(--tinta);
+  outline: 2px solid #E0C48F;
   outline-offset: 3px;
 }
 
@@ -2615,12 +2688,11 @@ button {
 }
 @media (max-width: 899px), (max-aspect-ratio: 4/5) {
   #hero-enter-btn.door-enter {
-    padding: 11px 14px;
-    font-size: 0.8rem;
+    padding: 0 13px;
+    font-size: 1.12rem;
+    min-height: 44px;
+    gap: 7px;
   }
-}
-@media (max-width: 899px) {
-  #hero-enter-btn.door-enter { min-height: 46px; }
 }
 @media (max-width: 899px) {
   .hero-ctas { flex-wrap: wrap; }
