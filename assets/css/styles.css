@@ -2525,26 +2525,23 @@ button {
 
 
 /* ==========================================================================
-   ENTRAR — large badge anchored to the 3D glass entrance
-   Animation uses only transform and opacity; positioning happens on change.
+   ENTRAR — discreet label beside the 3D glass entrance
+   Uses the same .btn.btn--albero pill as the WhatsApp buttons.
+   Positioning happens only when the resting façade changes.
    ========================================================================== */
 #hero-enter-btn.door-enter {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 7;
-  display: block;
-  width: clamp(120px, 9.4vw, 158px);
-  aspect-ratio: 1;
+  width: max-content;
   height: auto;
   margin: 0;
-  padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: #fff;
   font-family: var(--font-sans, system-ui, sans-serif);
-  cursor: pointer;
+  line-height: 1.6;
+  white-space: nowrap;
+  box-shadow: none;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
@@ -2553,102 +2550,48 @@ button {
   visibility: hidden;
   -webkit-user-select: none;
   user-select: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 #hero-enter-btn.door-enter.is-placed {
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s ease, background-color var(--dur-fast) var(--ease-out);
 }
 #hero-enter-btn.door-enter[hidden] { display: none !important; }
-.door-enter__badge {
+#hero-enter-btn .door-enter__icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+#hero-enter-btn.door-enter::after {
+  content: "";
   position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  border: 3px solid #ffe8b8;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 25%, #c65d32 0%, #b34422 48%, #963516 100%);
-  color: #fff;
-  box-shadow:
-    0 0 0 4px rgba(218, 164, 80, 0.95),
-    0 0 32px 10px rgba(255, 190, 96, 0.48),
-    0 12px 28px rgba(42, 22, 10, 0.46),
-    inset 0 2px 0 rgba(255, 255, 255, 0.28);
-  transition: transform 0.18s ease;
-}
-.door-enter__icon { width: 27%; height: 27%; flex: none; }
-.door-enter__label {
-  color: #fff;
-  font-size: clamp(1.45rem, 1.9vw, 2rem);
-  line-height: 1;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  text-shadow: 0 1px 3px rgba(65, 24, 8, 0.4);
-}
-.door-enter__ripple {
-  position: absolute;
-  inset: -4px;
-  z-index: 1;
-  border: 3px solid #ffe3a8;
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: 0;
-  animation: door-enter-ripple 2.2s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
-}
-.door-enter__ripple--second {
-  border-color: #b84e29;
-  animation-delay: -1.1s;
-}
-.door-enter__pointer {
-  position: absolute;
-  z-index: 3;
-  left: 50%;
-  top: calc(100% + 12px);
-  width: 36px;
-  height: 36px;
-  margin-left: -18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  color: #8f3117;
-  background: #fff3d8;
-  border: 2px solid #d9a454;
-  box-shadow: 0 4px 12px rgba(40, 22, 10, 0.3);
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin-top: -5px;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
   pointer-events: none;
 }
-.door-enter__pointer svg {
-  width: 22px;
-  height: 22px;
-  animation: door-enter-point 1.6s ease-in-out infinite;
+#hero-enter-btn.door-enter[data-side="left"]::after {
+  right: -6px;
+  border-left: 6px solid var(--albero);
 }
-@keyframes door-enter-ripple {
-  0% { transform: scale(1); opacity: 0.75; }
-  75%, 100% { transform: scale(1.24); opacity: 0; }
-}
-@keyframes door-enter-point {
-  0%, 100% { transform: translate3d(0, 2px, 0); }
-  50% { transform: translate3d(0, -3px, 0); }
+#hero-enter-btn.door-enter[data-side="right"]::after {
+  left: -6px;
+  border-right: 6px solid var(--albero);
 }
 @media (hover: hover) and (pointer: fine) {
-  #hero-enter-btn.door-enter:hover .door-enter__badge {
-    transform: scale(1.06);
-    background: radial-gradient(circle at 35% 25%, #d06537 0%, #be4c26 48%, #a13d1b 100%);
-  }
+  #hero-enter-btn.door-enter:hover { box-shadow: none; }
+  #hero-enter-btn.door-enter[data-side="left"]:hover::after { border-left-color: var(--albero-light); }
+  #hero-enter-btn.door-enter[data-side="right"]:hover::after { border-right-color: var(--albero-light); }
 }
-#hero-enter-btn.door-enter:active .door-enter__badge {
-  transform: scale(0.94);
-  background: #8e3016;
-}
+#hero-enter-btn.door-enter:active { background: var(--albero-light); }
+#hero-enter-btn.door-enter[data-side="left"]:active::after { border-left-color: var(--albero-light); }
+#hero-enter-btn.door-enter[data-side="right"]:active::after { border-right-color: var(--albero-light); }
 #hero-enter-btn.door-enter:focus-visible {
-  outline: 3px solid #fff8e8;
-  outline-offset: 9px;
+  outline: 2px solid var(--tinta);
+  outline-offset: 3px;
 }
 
 /* Leave the desktop doorway clear: editorial copy sits to its right. */
@@ -2671,26 +2614,13 @@ button {
   .hero-location-pill { margin-bottom: 12px; }
 }
 @media (max-width: 899px), (max-aspect-ratio: 4/5) {
-  #hero-enter-btn.door-enter { width: 84px; height: 84px; }
-  .door-enter__badge {
-    border-width: 2.5px;
-    gap: 2px;
-    box-shadow:
-      0 0 0 3px rgba(218, 164, 80, 0.95),
-      0 0 18px 5px rgba(255, 190, 96, 0.45),
-      0 7px 16px rgba(42, 22, 10, 0.4);
+  #hero-enter-btn.door-enter {
+    padding: 11px 14px;
+    font-size: 0.8rem;
   }
-  .door-enter__label { font-size: 1.04rem; letter-spacing: -0.035em; }
-  .door-enter__icon { width: 23px; height: 23px; }
-  .door-enter__ripple { inset: -3px; border-width: 2px; }
-  .door-enter__pointer {
-    top: calc(100% + 7px);
-    width: 26px;
-    height: 26px;
-    margin-left: -13px;
-    border-width: 1.5px;
-  }
-  .door-enter__pointer svg { width: 16px; height: 16px; }
+}
+@media (max-width: 899px) {
+  #hero-enter-btn.door-enter { min-height: 46px; }
 }
 @media (max-width: 899px) {
   .hero-ctas { flex-wrap: wrap; }
@@ -2709,9 +2639,8 @@ button {
   visibility: visible;
 }
 @media (prefers-reduced-motion: reduce) {
-  .door-enter__ripple,
-  .door-enter__pointer svg { animation: none; }
-  .door-enter__badge { transition: none; }
+  #hero-enter-btn.door-enter,
+  #hero-enter-btn.door-enter.is-placed { transition: none; }
 }
 
 /* ==========================================================================
