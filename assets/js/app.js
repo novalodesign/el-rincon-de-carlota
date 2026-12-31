@@ -80,7 +80,7 @@
     if (roomScriptPromise) return roomScriptPromise;
     roomScriptPromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "./assets/js/room-scene.js?v=20261230f";
+      s.src = "./assets/js/room-scene.js?v=20261230g";
       s.async = true;
       s.onload = () => resolve();
       s.onerror = (e) => reject(e);
@@ -892,4 +892,133 @@
       }
     });
   });
+  // 8. Mobile navigation menu
+  const menuToggle = document.getElementById("menu-toggle");
+  const menuDrawer = document.getElementById("mobile-drawer");
+  const menuPanel = document.getElementById("mobile-drawer-panel");
+  const menuClose = document.getElementById("menu-close");
+  if (menuToggle && menuDrawer && menuPanel && menuClose) {
+    let menuOpen = false;
+    let menuScrollLock = null;
+
+    function setMenu(open, restoreFocus) {
+      if (open === menuOpen) return;
+      menuOpen = open;
+      const body = document.body;
+      menuDrawer.classList.toggle("is-open", open);
+      menuDrawer.setAttribute("aria-hidden", open ? "false" : "true");
+      menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
+
+      if (open) {
+        // Preserve the room's own scroll lock if the menu is opened from inside the room.
+        if (!roomScrollLock) {
+          menuScrollLock = {
+            x: window.scrollX || 0,
+            y: window.scrollY || window.pageYOffset || 0,
+            top: body.style.top,
+            left: body.style.left,
+            position: body.style.position,
+            width: body.style.width
+          };
+          body.style.position = "fixed";
+          body.style.top = -menuScrollLock.y + "px";
+          body.style.left = -menuScrollLock.x + "px";
+          body.style.width = "100%";
+          document.documentElement.classList.add("menu-scroll-locked");
+          body.classList.add("menu-scroll-locked");
+        }
+        menuClose.focus({ preventScroll: true });
+      } else {
+        if (menuScrollLock) {
+          const saved = menuScrollLock;
+          menuScrollLock = null;
+          document.documentElement.classList.remove("menu-scroll-locked");
+          body.classList.remove("menu-scroll-locked");
+          body.style.position = saved.position;
+          body.style.top = saved.top;
+          body.style.left = saved.left;
+          body.style.width = saved.width;
+          window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
+        }
+        if (restoreFocus !== false && menuToggle.getClientRects().length) {
+          menuToggle.focus({ preventScroll: true });
+        }
+      }
+    }
+
+    menuToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setMenu(!menuOpen, true);
+    });
+    menuClose.addEventListener("click", () => setMenu(false, true));
+
+    document.addEventListener("click", (e) => {
+      if (!menuOpen) return;
+      if (e.target instanceof Node && (menuPanel.contains(e.target) || menuToggle.contains(e.target))) return;
+      setMenu(false, true);
+    });
+
+    menuPanel.querySelectorAll('a[href^="#"]').forEach((link) => {
+      link.addEventListener("click", (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const hash = link.getAttribute("href");
+        const target = document.getElementById(hash.slice(1));
+        if (!target) return;
+        e.preventDefault();
+        setMenu(false, false);
+        if (heroMode !== "facade") exitRoom(true);
+
+        const header = document.getElementById("site-header");
+        const offset = target === wrap ? 0 : (header ? header.offsetHeight : 0);
+        const top = target === wrap ? 0 : Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset);
+        const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        if (location.hash !== hash) history.pushState(null, "", hash);
+        if (!target.hasAttribute("tabindex")) {
+          target.setAttribute("tabindex", "-1");
+          target.classList.add("menu-scroll-target");
+        }
+        target.focus({ preventScroll: true });
+        window.scrollTo({ top: Math.min(top, max), behavior: reduceMotion ? "instant" : "smooth" });
+      });
+    });
+
+    menuPanel.querySelectorAll('a:not([href^="#"])').forEach((link) => {
+      link.addEventListener("click", () => setMenu(false, true));
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (!menuOpen) return;
+      if (e.key === "Escape" || e.key === "Esc") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setMenu(false, true);
+        return;
+      }
+      if (e.key === "Tab") {
+        const focusable = Array.from(menuPanel.querySelectorAll('a[href], button:not([disabled])'));
+        if (!focusable.length) return;
+        const first = focusable[0], last = focusable[focusable.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !menuPanel.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus({ preventScroll: true });
+        } else if (!e.shiftKey && (document.activeElement === last || !menuPanel.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      }
+    }, true);
+
+    document.addEventListener("touchmove", (e) => {
+      if (!menuOpen || !e.cancelable) return;
+      const inside = e.target instanceof Node && menuPanel.contains(e.target);
+      if (!inside || menuPanel.scrollHeight <= menuPanel.clientHeight + 1) e.preventDefault();
+    }, { passive: false });
+
+    const desktopMenuQuery = window.matchMedia("(min-width: 960px)");
+    const closeOnDesktop = () => {
+      if (menuOpen && desktopMenuQuery.matches) setMenu(false, false);
+    };
+    if (desktopMenuQuery.addEventListener) desktopMenuQuery.addEventListener("change", closeOnDesktop);
+    else if (desktopMenuQuery.addListener) desktopMenuQuery.addListener(closeOnDesktop);
+  }
 })();
